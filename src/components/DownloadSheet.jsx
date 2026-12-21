@@ -8,7 +8,8 @@ const mb = (b) => (b ? `~${Math.max(1, Math.round(b / 1048576))} MB` : '')
  * แผงเลือกดาวน์โหลด (เด้งขึ้นจากปุ่มลอย) ดาวน์โหลดในแอปทั้งหมด ไม่เปิดหน้า Google Drive
  * options: [{ id, label, photos }]
  */
-export default function DownloadSheet({ options, initialChoice, projectName, onSelectMode, onClose, flash }) {
+export default function DownloadSheet({ options, initialChoice, projectName, onSelectMode, onClose, flash, onTrack }) {
+  const trackedRef = useRef(false)
   const [choice, setChoice] = useState(initialChoice || options[0]?.id)
   const [mode, setMode] = useState('zip') // zip | share
   const [busy, setBusy] = useState(null) // { done, total, part, parts }
@@ -35,6 +36,7 @@ export default function DownloadSheet({ options, initialChoice, projectName, onS
           signal: ac.signal,
           onProgress: (done, total, part, parts) => setBusy({ done, total, part, parts }),
         })
+        onTrack?.(current.photos.length, 1)
         flash('ดาวน์โหลดเรียบร้อย ตรวจสอบในโฟลเดอร์ดาวน์โหลดของเครื่อง')
         onClose()
       } else {
@@ -54,6 +56,8 @@ export default function DownloadSheet({ options, initialChoice, projectName, onS
   const shareBatch = async (i) => {
     try {
       await navigator.share({ files: batches[i] })
+      onTrack?.(batches[i].length, trackedRef.current ? 0 : 1)
+      trackedRef.current = true
       setBatches((s) => s.map((b, k) => (k === i ? null : b)))
     } catch (e) {
       if (e.name !== 'AbortError') setError('บันทึกไม่สำเร็จ ลองใช้โหมด ZIP แทน')

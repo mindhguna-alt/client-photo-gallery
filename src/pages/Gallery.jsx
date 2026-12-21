@@ -9,11 +9,14 @@ import Masonry from '../components/Masonry'
 import ThemePicker from '../components/ThemePicker'
 import Toast from '../components/Toast'
 import { CONFIG } from '../lib/config'
-import { getLiveProject, getProject, loadGlobalTheme } from '../lib/db'
+import { useAdmin } from '../lib/auth'
+import {
+  getLiveProject, getProject, loadGlobalTheme, trackDownload, trackFaceSearch, trackView,
+} from '../lib/db'
 import { extractFolderId, loadGallery, thumbUrl } from '../lib/drive'
 import { canShareFiles, downloadOne, shareOne } from '../lib/download'
 import { hasLocalTheme, useTheme } from '../lib/ThemeContext'
-import { copyText, formatThaiDate, isRecent } from '../lib/util'
+import { copyText, formatThaiDate, galleryStatus, isRecent } from '../lib/util'
 
 // ระดับความเข้มงวดในการจับคู่ใบหน้า (ยิ่งน้อยยิ่งเข้มงวด)
 const LEVELS = [
@@ -25,6 +28,8 @@ const LEVELS = [
 export default function Gallery({ mode }) {
   const { id } = useParams()
   const { applySerialized } = useTheme()
+  const { isAdmin } = useAdmin() // ลูกค้าไม่ต้องล็อกอิน ค่านี้จะเป็น false
+  const [force, setForce] = useState(false) // ช่างภาพขอดูแกลลอรี่ที่ปิดอยู่
   const [project, setProject] = useState(null)
   const [data, setData] = useState(null)
   const [status, setStatus] = useState('loading') // loading | ready | error | notfound
@@ -65,6 +70,11 @@ export default function Gallery({ mode }) {
           return
         }
         setProject(p)
+        if (galleryStatus(p) !== 'open' && !force) {
+          setData(null)
+          setStatus('closed')
+          return
+        }
         const folderId = extractFolderId(p.driveLink)
         if (!folderId) throw new Error('ลิงก์โฟลเดอร์ Google Drive ไม่ถูกต้อง')
         const g = await loadGallery(folderId)
@@ -82,8 +92,21 @@ export default function Gallery({ mode }) {
         setRefreshing(false)
       }
     },
-    [mode, id, flash],
+    [mode, id, flash, force],
   )
+
+  const canDownload = project?.allowDownload !== false
+  const track = useCallback(
+    (photos, actions = 1) => {
+      if (project && !isAdmin) trackDownload(project.id, photos, actions)
+    },
+    [project, isAdmin],
+  )
+
+  // นับการเปิดดู (ไม่นับเมื่อช่างภาพเปิดดูเอง)
+  useEffect(() => {
+    if (status === 'ready' && project && !isAdmin) trackView(project.id)
+  }, [status, project, isAdmin])
 
   useEffect(() => {
     load()
@@ -139,9 +162,13 @@ export default function Gallery({ mode }) {
   const dlOne = safe(async (p) => {
     flash('กำลังดาวน์โหลด…')
     await downloadOne(p)
+    track(1)
     flash('ดาวน์โหลดแล้ว')
   })
-  const shOne = safe(shareOne)
+  const shOne = safe(async (p) => {
+    await shareOne(p)
+    track(1)
+  })
 
   const copyNames = async () => {
     const ok = await copyText(selectedPhotos.map((p) => p.name).join('\n'))
@@ -169,6 +196,34 @@ export default function Gallery({ mode }) {
         </div>
       </Shell>
     )
+
+  if (status === 'closed') {
+    const expired = galleryStatus(project) === 'expired'
+    return (
+      <Shell>
+        <div className="mx-auto flex min-h-[60vh] max-w-sm flex-col items-center justify-center px-6 text-center">
+          <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-accent/15 text-accent">
+            <Icon name="calendar" size={26} />
+          </span>
+          <h1 className="font-serif text-2xl font-semibold">
+            {expired ? 'แกลลอรี่นี้หมดอายุแล้ว' : 'แกลลอรี่นี้ปิดอยู่ชั่วคราว'}
+          </h1>
+          <p className="mt-2 text-sm text-muted">
+            {expired
+              ? `ลิงก์นี้หมดอายุเมื่อ ${formatThaiDate(project.expiresAt)} หากต้องการรับรูปภาพ กรุณาติดต่อสตูดิโอ`
+              : 'ช่างภาพยังไม่เปิดให้เข้าชมแกลลอรี่นี้ กรุณาติดต่อสตูดิโอ'}
+          </p>
+          {isAdmin && (
+            <button onClick={() => setForce(true)} className="btn btn-primary mt-5">
+              <Icon name="eye" size={16} /> ดูแบบช่างภาพ
+            </button>
+          )}
+        </div>
+        <Footer />
+        <ContactFab />
+      </Shell>
+    )
+  }
 
   if (status === 'notfound' || status === 'error')
     return (
@@ -199,6 +254,12 @@ export default function Gallery({ mode }) {
       <Toast message={toast} />
       <ThemePicker className="absolute right-4 top-4 z-30" />
 
+      {isAdmin && galleryStatus(project) !== 'open' && (
+        <p className="bg-accent px-4 py-2 text-center text-xs text-accent-ink">
+          โหมดช่างภาพ: ลูกค้าจะเห็นหน้า “{galleryStatus(project) === 'expired' ? 'หมดอายุ' : 'ปิดอยู่'}” ไม่เห็นรูปเหล่านี้
+        </p>
+      )}
+
       {/* Hero */}
       <header className="px-6 pb-8 pt-16 text-center">
         <p className="text-[11px] tracking-[0.3em] text-accent">{CONFIG.STUDIO.name.toUpperCase()}</p>
@@ -215,6 +276,11 @@ export default function Gallery({ mode }) {
         >
           <Icon name="face" size={18} /> ค้นหารูปของฉันด้วย AI
         </button>
+        {!canDownload && (
+          <p className="mx-auto mt-4 max-w-sm text-xs text-muted">
+            ช่างภาพปิดการดาวน์โหลดไว้ชั่วคราว หากต้องการรับไฟล์ กรุณาติดต่อสตูดิโอ
+          </p>
+        )}
       </header>
 
       {/* Tabs + actions */}
@@ -315,7 +381,7 @@ export default function Gallery({ mode }) {
       <ContactFab raised={selecting} />
 
       {/* ปุ่มลอยดาวน์โหลด */}
-      {!selecting && allPhotos.length > 0 && (
+      {canDownload && !selecting && allPhotos.length > 0 && (
         <button
           onClick={() => openSheet()}
           className="btn btn-primary fixed left-1/2 z-40 -translate-x-1/2 !px-6 !py-3 text-base shadow-xl"
@@ -337,16 +403,19 @@ export default function Gallery({ mode }) {
               <button onClick={copyNames} disabled={!selected.size} className="btn btn-ghost !px-3 !py-1.5 text-xs">
                 <Icon name="copy" size={14} /> คัดลอกชื่อไฟล์
               </button>
-              <button onClick={() => openSheet('selected')} disabled={!selected.size} className="btn btn-primary !px-3 !py-1.5 text-xs">
-                <Icon name="download" size={14} /> ดาวน์โหลดรูปที่เลือก
-              </button>
+              {canDownload && (
+                <button onClick={() => openSheet('selected')} disabled={!selected.size} className="btn btn-primary !px-3 !py-1.5 text-xs">
+                  <Icon name="download" size={14} /> ดาวน์โหลดรูปที่เลือก
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {sheet && (
+      {sheet && canDownload && (
         <DownloadSheet
+          onTrack={track}
           options={downloadOptions}
           initialChoice={sheet.choice}
           projectName={project.title}
@@ -368,6 +437,7 @@ export default function Gallery({ mode }) {
             setFaceOpen(false)
             if (!scores) return
             setFace({ scores })
+            if (!isAdmin) trackFaceSearch(project.id)
             setTabId('me')
             window.scrollTo({ top: 0, behavior: 'smooth' })
             if (info?.multi) flash('รูปที่เลือกมีหลายคน ระบบใช้ใบหน้าที่ใหญ่ที่สุด')
@@ -382,8 +452,8 @@ export default function Gallery({ mode }) {
           index={lightbox}
           onChange={setLightbox}
           onClose={() => setLightbox(-1)}
-          onDownload={dlOne}
-          onShare={shareOk ? shOne : undefined}
+          onDownload={canDownload ? dlOne : undefined}
+          onShare={canDownload && shareOk ? shOne : undefined}
         />
       )}
     </Shell>

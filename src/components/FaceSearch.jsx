@@ -3,7 +3,13 @@ import { loadFaceIndex } from '../lib/db'
 import {
   bestScore, cacheGetAll, cachePut, descriptorFromFile, loadModels, scanPhoto,
 } from '../lib/faces'
+import { CONFIG } from '../lib/config'
 import Icon from './Icon'
+
+const CONSENT_KEY = 'face-consent-v1'
+const readConsent = () => {
+  try { return localStorage.getItem(CONSENT_KEY) === '1' } catch { return false }
+}
 
 /**
  * ขั้นตอน: เลือก/ถ่ายรูปหน้าตัวเอง → โหลดโมเดล AI → อ่านใบหน้า
@@ -16,6 +22,7 @@ export default function FaceSearch({ project, photos, onScores, onDone, onClose 
   const [previews, setPreviews] = useState([])
   const [files, setFiles] = useState([])
   const [error, setError] = useState('')
+  const [agreed, setAgreed] = useState(readConsent)
   const abortRef = useRef(null)
   const camRef = useRef(null)
   const fileRef = useRef(null)
@@ -32,7 +39,14 @@ export default function FaceSearch({ project, photos, onScores, onDone, onClose 
     if (arr.length) setFiles((s) => [...s, ...arr].slice(0, 3))
   }
 
+  const withdraw = () => {
+    try { localStorage.removeItem(CONSENT_KEY) } catch {}
+    setAgreed(false)
+  }
+
   const run = async () => {
+    if (!agreed) return
+    try { localStorage.setItem(CONSENT_KEY, '1') } catch {}
     const ac = new AbortController()
     abortRef.current = ac
     setStage('working')
@@ -160,7 +174,30 @@ export default function FaceSearch({ project, photos, onScores, onDone, onClose 
 
             {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
 
-            <button onClick={run} disabled={!files.length} className="btn btn-primary mt-4 w-full !py-3">
+            {readConsent() && agreed ? (
+              <p className="mt-4 text-[11px] text-muted">
+                คุณให้ความยินยอมการประมวลผลใบหน้าไว้แล้ว ·{' '}
+                <button type="button" onClick={withdraw} className="underline underline-offset-2">ถอนความยินยอม</button>
+              </p>
+            ) : (
+              <label className="mt-4 flex items-start gap-3 rounded-xl border border-line p-3 text-xs leading-relaxed">
+                <input
+                  type="checkbox"
+                  id="face-consent"
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  style={{ accentColor: 'rgb(var(--c-accent))' }}
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                />
+                <span>
+                  ฉันยินยอมให้ระบบวิเคราะห์ใบหน้าจากรูปของฉัน เพื่อค้นหารูปของฉันในงานนี้เท่านั้น
+                  รูปของฉันประมวลผลบนเครื่องนี้และไม่ถูกจัดเก็บ ส่วนใบหน้าในรูปงานถูกเก็บเป็นตัวเลขเพื่อการค้นหาเท่านั้น
+                  ขอลบหรือถอนความยินยอมได้โดยติดต่อ {CONFIG.STUDIO.name}
+                </span>
+              </label>
+            )}
+
+            <button onClick={run} disabled={!files.length || !agreed} className="btn btn-primary mt-4 w-full !py-3">
               <Icon name="face" size={18} /> เริ่มค้นหา
             </button>
 

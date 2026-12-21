@@ -31,3 +31,11 @@ export const todayStr = () => {
 
 /** รูปที่อัปโหลดภายใน 30 นาทีล่าสุด */
 export const isRecent = (iso) => iso && Date.now() - new Date(iso).getTime() < 30 * 60 * 1000
+
+/** สถานะแกลลอรี่ฝั่งลูกค้า: open | closed (ช่างภาพปิด) | expired (เลยวันหมดอายุ) */
+export function galleryStatus(p) {
+  if (!p) return 'open'
+  if (p.enabled === false) return 'closed'
+  if (p.expiresAt && new Date(`${p.expiresAt}T23:59:59`) < new Date()) return 'expired'
+  return 'open'
+}

@@ -3,6 +3,7 @@
   "short_name": "Gallery",
   "description": "แกลลอรี่รูปภาพสำหรับลูกค้าและ QR Code หน้างาน",
   "lang": "th",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

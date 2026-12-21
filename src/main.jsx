@@ -3,8 +3,11 @@ import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import { ThemeProvider } from './lib/ThemeContext'
+import { initInstall } from './lib/install'
 import { applyTheme, getSavedTheme } from './lib/theme'
 import './index.css'
+
+initInstall() // ดักปุ่มติดตั้งแอปไว้ก่อน render
 
 // ใส่ธีมก่อน render เพื่อไม่ให้สีกระพริบ
 applyTheme(getSavedTheme())

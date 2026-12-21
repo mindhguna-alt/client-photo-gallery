@@ -1,6 +1,6 @@
 import {
   addDoc, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot,
-  orderBy, query, serverTimestamp, updateDoc, writeBatch, setDoc,
+  orderBy, query, serverTimestamp, updateDoc, writeBatch, setDoc, deleteField, increment,
 } from 'firebase/firestore'
 import { db } from './firebaseConfig'
 
@@ -116,4 +116,65 @@ export async function saveGlobalTheme(theme) {
 export async function loadGlobalTheme() {
   const s = await getDoc(doc(db, SETTINGS, 'theme'))
   return s.exists() ? s.data() : null
+}
+
+/** ลบดัชนีใบหน้าของโปรเจกต์ทั้งหมด */
+export async function deleteFaceIndex(projectId) {
+  const snap = await getDocs(collection(db, PROJECTS, projectId, 'faces'))
+  const batch = writeBatch(db)
+  snap.docs.forEach((d) => batch.delete(d.ref))
+  batch.update(doc(db, PROJECTS, projectId), { faceIndexedCount: 0, faceIndexedAt: deleteField() })
+  await batch.commit()
+}
+
+/* ---------- สถิติ (stats/{projectId}) ----------
+   ลูกค้าเขียนได้เฉพาะเพิ่มตัวนับทีละน้อย (จำกัดในกฎ Firestore) ช่างภาพเท่านั้นที่อ่านได้ */
+const statsRef = (id) => doc(db, 'stats', id)
+
+export function subscribeStats(cb, onError) {
+  return onSnapshot(
+    collection(db, 'stats'),
+    (snap) => {
+      const m = {}
+      snap.docs.forEach((d) => (m[d.id] = d.data()))
+      cb(m)
+    },
+    onError,
+  )
+}
+
+/** นับการเปิดดู: 1 ครั้งต่อเซสชัน และนับ "เครื่องที่เคยเข้า" แยกอีกค่า */
+export async function trackView(projectId) {
+  try {
+    const sk = `pg-view-${projectId}`
+    if (sessionStorage.getItem(sk)) return
+    sessionStorage.setItem(sk, '1')
+    const vk = `pg-visitor-${projectId}`
+    const isNew = !localStorage.getItem(vk)
+    if (isNew) localStorage.setItem(vk, '1')
+    await setDoc(
+      statsRef(projectId),
+      { views: increment(1), ...(isNew ? { visitors: increment(1) } : {}), lastViewAt: serverTimestamp() },
+      { merge: true },
+    )
+  } catch {}
+}
+
+export async function trackDownload(projectId, photos, actions = 1) {
+  try {
+    await setDoc(
+      statsRef(projectId),
+      {
+        ...(actions ? { downloads: increment(actions) } : {}),
+        downloadedPhotos: increment(Math.min(photos, 1000)),
+      },
+      { merge: true },
+    )
+  } catch {}
+}
+
+export async function trackFaceSearch(projectId) {
+  try {
+    await setDoc(statsRef(projectId), { faceSearches: increment(1) }, { merge: true })
+  } catch {}
 }

@@ -7,6 +7,7 @@ export default function ProjectForm({ initial, onSubmit, onClose }) {
   const [err, setErr] = useState('')
   const [saving, setSaving] = useState(false)
   const set = (k) => (e) => setV((s) => ({ ...s, [k]: e.target.value }))
+  const tick = (k) => (e) => setV((s) => ({ ...s, [k]: e.target.checked }))
 
   const submit = async (e) => {
     e.preventDefault()
@@ -21,6 +22,9 @@ export default function ProjectForm({ initial, onSubmit, onClose }) {
         location: v.location.trim(),
         driveLink: v.driveLink.trim(),
         note: v.note.trim(),
+        enabled: v.enabled !== false,
+        allowDownload: v.allowDownload !== false,
+        expiresAt: v.expiresAt || '',
       })
     } catch (ex) {
       setErr(ex.message || 'บันทึกไม่สำเร็จ')
@@ -65,6 +69,28 @@ export default function ProjectForm({ initial, onSubmit, onClose }) {
             <label className="label">ข้อความถึงลูกค้า / หมายเหตุ</label>
             <textarea className="input min-h-[90px]" value={v.note} onChange={set('note')} placeholder="ขอบคุณที่ไว้วางใจให้เราบันทึกวันสำคัญของคุณ…" />
           </div>
+
+          <fieldset className="rounded-xl border border-line p-3">
+            <legend className="px-1 text-xs font-medium text-muted">การเข้าถึงของลูกค้า</legend>
+            <label className="flex items-start gap-3 py-1.5 text-sm">
+              <input type="checkbox" id="pf-enabled" className="mt-0.5 h-4 w-4" style={{ accentColor: 'rgb(var(--c-accent))' }} checked={v.enabled !== false} onChange={tick('enabled')} />
+              <span>เปิดให้ลูกค้าเข้าดูแกลลอรี่<small className="block text-xs text-muted">ปิดไว้ก่อนได้ เช่น ลูกค้ายังไม่ชำระเงิน</small></span>
+            </label>
+            <label className="flex items-start gap-3 py-1.5 text-sm">
+              <input type="checkbox" id="pf-download" className="mt-0.5 h-4 w-4" style={{ accentColor: 'rgb(var(--c-accent))' }} checked={v.allowDownload !== false} onChange={tick('allowDownload')} />
+              <span>อนุญาตให้ดาวน์โหลดรูป</span>
+            </label>
+            <div className="mt-2">
+              <label htmlFor="pf-expires" className="label">วันหมดอายุ (เว้นว่าง = ไม่หมดอายุ)</label>
+              <div className="flex gap-2">
+                <input id="pf-expires" type="date" className="input" value={v.expiresAt || ''} onChange={set('expiresAt')} />
+                {v.expiresAt && <button type="button" className="btn btn-ghost !px-3" onClick={() => setV((s) => ({ ...s, expiresAt: '' }))}>ล้าง</button>}
+              </div>
+            </div>
+            <p className="mt-3 text-[11px] leading-relaxed text-muted">
+              การปิด/หมดอายุ/ห้ามดาวน์โหลด ควบคุมที่หน้าเว็บนี้ ไม่ใช่การล็อกไฟล์ใน Google Drive ถ้าต้องการล็อกจริง ให้ปิดการแชร์โฟลเดอร์ใน Drive ด้วย
+            </p>
+          </fieldset>
         </div>
 
         {err && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{err}</p>}

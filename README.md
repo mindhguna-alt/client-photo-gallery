@@ -24,9 +24,9 @@ client-photo-gallery/
    │  ├─ drive.js              ← Google Drive API (orderBy=createdTime desc)
    │  ├─ faces.js              ← AI ค้นหาใบหน้า (face-api, ทำงานในเบราว์เซอร์)
    │  └─ download.js, util.js   ← ดาวน์โหลดในแอป (ZIP / บันทึกลงอัลบั้ม)
-   ├─ pages/  Admin.jsx, Gallery.jsx
+   ├─ pages/  Admin.jsx (ด่านล็อกอิน + จัดการ), Gallery.jsx
    └─ components/  ThemePicker, QRModal, Lightbox, Masonry, Contact, ProjectForm, Icon, Toast,
-                DownloadSheet, FaceSearch, FaceIndexModal
+                DownloadSheet, FaceSearch, FaceIndexModal, Login
 ```
 
 เส้นทาง: `/` และ `/admin` = หน้าจัดการ · `/gallery/PROJECT_ID` = แกลลอรี่ลูกค้า · `/live` = QR กลางหน้างาน
@@ -50,25 +50,74 @@ npm run build      # สร้างไฟล์สำหรับ deploy
 
 > โฟลเดอร์ย่อยใน Drive จะกลายเป็นแท็บอัตโนมัติ และรูปเรียง "ใหม่ → เก่า" ตามเวลาอัปโหลด
 
-## 2) ตั้งค่า Firebase Firestore
+## 2) ตั้งค่า Firebase (ฐานข้อมูล + ล็อกอินช่างภาพ)
+
+**ใครต้องล็อกอิน:** เฉพาะช่างภาพ/ทีม (หน้า `/` และ `/admin`) ส่วนลูกค้าที่สแกน QR หรือเปิดลิงก์ `/live`, `/gallery/...` **ไม่ต้องล็อกอิน**
 
 1. https://console.firebase.google.com → Add project
-2. **Build → Firestore Database → Create database** (เลือก Production mode แล้วค่อยตั้ง Rules ด้านล่าง)
-3. **Project settings (ไอคอนเฟือง) → Your apps → Web (`</>`)** → Register app → คัดลอกค่า `firebaseConfig` ไปวางใน `src/lib/firebaseConfig.js`
-4. แท็บ **Firestore → Rules** วางกฎนี้แล้วกด Publish (เปิดอ่าน/เขียนสำหรับใช้งานส่วนตัว):
+2. **Build → Firestore Database → Create database** (Production mode)
+3. **Project settings (ไอคอนเฟือง) → Your apps → Web (`</>`)** → Register app → คัดลอก `firebaseConfig` ไปวางใน `src/lib/firebaseConfig.js`
+4. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable**
+5. แท็บ **Users → Add user** สร้างบัญชีช่างภาพ (อีเมล + รหัสผ่าน) ตามจำนวนคนในทีม
+6. แท็บ **Settings → User actions** ปิด **Enable create (sign-up)** เพื่อกันคนอื่นสมัครบัญชีเอง
+7. ใส่อีเมลของทีมใน `src/lib/config.js` ที่ `ADMIN_EMAILS`
+8. แท็บ **Firestore → Rules** วางกฎนี้ (แก้อีเมลให้ตรง) แล้วกด Publish:
 
 ```
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if true;
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email in ['you@example.com'];
+    }
+
+    // ลูกค้าอ่านได้ (ไม่ต้องล็อกอิน) ช่างภาพเท่านั้นที่เขียนได้
+    match /projects/{pid} {
+      allow read: if true;
+      allow write: if isAdmin();
+      match /faces/{fid} {
+        allow read: if true;
+        allow write: if isAdmin();
+      }
+    }
+    match /settings/{sid} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // สถิติ: ลูกค้าเพิ่มตัวนับได้ทีละน้อยเท่านั้น ช่างภาพเท่านั้นที่อ่าน/ลบได้
+    match /stats/{pid} {
+      function okStats(d, p) {
+        return d.keys().hasOnly(['views','visitors','downloads','downloadedPhotos','faceSearches','lastViewAt'])
+          && d.get('views', 0) - p.get('views', 0) <= 1
+          && d.get('visitors', 0) - p.get('visitors', 0) <= 1
+          && d.get('downloads', 0) - p.get('downloads', 0) <= 1
+          && d.get('downloadedPhotos', 0) - p.get('downloadedPhotos', 0) <= 1000
+          && d.get('faceSearches', 0) - p.get('faceSearches', 0) <= 1;
+      }
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() || okStats(request.resource.data, {});
+      allow update: if isAdmin() || okStats(request.resource.data, resource.data);
     }
   }
 }
 ```
 
-⚠️ เพราะไม่มีระบบล็อกอิน **ใครรู้ URL `/admin` ก็แก้ไขข้อมูลได้** — ไม่ควรประกาศ URL นี้ ถ้าต้องการปลอดภัยขึ้น เปลี่ยนกฎเป็น `allow read: if true; allow write: if false;` ได้ แต่จะสร้างโปรเจกต์ผ่านหน้า Admin ไม่ได้ (ต้องเพิ่มระบบล็อกอินภายหลัง)
+เมื่อใช้กฎนี้ คนที่เปิด DevTools หรือรู้ URL `/admin` จะเข้าหน้าล็อกอิน และแก้/ลบโปรเจกต์ไม่ได้ถ้าไม่มีบัญชีช่างภาพ (ลูกค้าอาจกดเพิ่มตัวเลขสถิติได้ทีละน้อยเท่านั้น)
+
+## 2.1) ปิดแกลลอรี่ / วันหมดอายุ / ห้ามดาวน์โหลด
+
+ตั้งต่อโปรเจกต์ในฟอร์มสร้าง/แก้ไข หรือกดปุ่ม **ปิดแกลลอรี่** ที่การ์ดโปรเจกต์ ลูกค้าที่เปิดลิงก์จะเห็นหน้า “ปิดอยู่ชั่วคราว” หรือ “หมดอายุแล้ว” พร้อมช่องทางติดต่อสตูดิโอ ช่างภาพที่ล็อกอินอยู่กด “ดูแบบช่างภาพ” เพื่อตรวจสอบได้
+
+⚠️ นี่คือการควบคุมที่หน้าเว็บ ไม่ใช่การล็อกไฟล์ใน Google Drive คนที่มีลิงก์โฟลเดอร์ Drive โดยตรงยังเปิดได้ ถ้าต้องการล็อกจริงให้ปิดการแชร์โฟลเดอร์ใน Drive ด้วย
+
+เว็บทั้งหมดใส่ `noindex` และ `robots.txt` กัน Google เก็บลิงก์แล้ว (ลิงก์ที่คนอื่นเอาไปโพสต์สาธารณะอาจยังถูกพบได้)
+
+## 2.2) สถิติ
+
+การ์ดโปรเจกต์ใน Admin แสดง จำนวนครั้งที่เปิดดู (นับ 1 ครั้งต่อเซสชัน) / จำนวนเครื่องที่เคยเข้า / จำนวนครั้งและจำนวนรูปที่ดาวน์โหลด / จำนวนครั้งที่ค้นหาใบหน้า ไม่นับตอนช่างภาพที่ล็อกอินเปิดดูเอง ตัวเลขเป็นค่าประมาณ (ลูกค้าที่บล็อกสคริปต์หรือใช้โหมดส่วนตัวอาจไม่ถูกนับ)
 
 ## 3) Deploy ขึ้น Vercel (ฟรี)
 
@@ -96,6 +145,8 @@ service cloud.firestore {
 
 - **iPhone (Safari):** ปุ่มแชร์ → *Add to Home Screen*
 - **Android (Chrome):** เมนู ⋮ → *Install app / Add to Home screen*
+- **ปุ่มในแอป:** หน้าล็อกอินมีปุ่ม **ติดตั้งเป็นแอปบนมือถือ** Android/Chrome กดแล้วเด้งหน้าต่างติดตั้งทันที ส่วน iPhone จะแสดงขั้นตอน (iOS ไม่อนุญาตให้เว็บสั่งติดตั้งเอง) ปุ่มจะหายไปเมื่อเปิดจากแอปที่ติดตั้งแล้ว
+- ต้องเปิดผ่าน HTTPS (Vercel มีให้) และไม่ใช่เบราว์เซอร์ในแอป LINE/Facebook ถึงจะติดตั้งได้ แอปที่ติดตั้งจะเปิดที่หน้าแรก `/` (หน้าล็อกอินของช่างภาพ)
 
 ## 7) ดาวน์โหลดรูป (ไม่เด้งไป Google Drive)
 
@@ -116,13 +167,15 @@ service cloud.firestore {
 2. **รูปที่เพิ่มหลังสร้างดัชนี:** ลูกค้าจะสแกนเฉพาะรูปใหม่บนเครื่องตัวเองอัตโนมัติ (แคชไว้ใน IndexedDB) หรือช่างภาพกด “เริ่มสร้าง / อัปเดต” ซ้ำเพื่อเพิ่มรูปใหม่เข้าดัชนี
 3. ลูกค้าปรับ **ความแม่นยำ** ได้ (เข้มงวด / ปกติ / กว้าง) ถ้าไม่เจอรูปตัวเองให้ลอง “กว้าง” หรือเพิ่มรูปอ้างอิงหลายมุม
 
+**ความยินยอม:** ก่อนค้นหา ลูกค้าต้องติ๊กยอมรับข้อความ PDPA (จำไว้ในเครื่อง กด “ถอนความยินยอม” ได้) ฝั่ง Admin ต้องติ๊กยืนยันว่าแจ้งแขกแล้วก่อนสร้างดัชนี และมีปุ่ม **ลบดัชนีใบหน้า** ของโปรเจกต์ (ข้อมูลที่ลูกค้าแคชไว้ในเครื่องตัวเองจะไม่ถูกลบจากระยะไกล)
+
 **ความเป็นส่วนตัว:** รูปเซลฟี่ของลูกค้าประมวลผลในเครื่องและไม่ถูกอัปโหลด ดัชนีเก็บเฉพาะตัวเลข 128 ค่าต่อใบหน้า (ไม่มีรูป) แต่ข้อมูลใบหน้าถือเป็นข้อมูลส่วนบุคคลที่อ่อนไหว ควรแจ้งลูกค้า/แขกในงานและขอความยินยอม (PDPA) และลบโปรเจกต์เมื่อหมดความจำเป็น (การลบโปรเจกต์จะลบดัชนีใบหน้าด้วย)
 
 **ข้อจำกัด:** AI อาจพลาดได้ (ใบหน้าเล็ก/เอียงมาก/หันข้าง/แว่นดำ/หน้ากาก) และโหลดโมเดลครั้งแรกประมาณ 12 MB แนะนำให้ลูกค้าใช้ Wi-Fi ความเร็วสแกนบนมือถือประมาณ 0.3-2 วินาทีต่อรูป
 
 ## ข้อควรรู้
 
-- ไม่มีระบบล็อกอินทุกหน้า ใครรู้ URL `/admin` ก็เข้าจัดการได้ จึงไม่ควรเผยแพร่ลิงก์นี้
+- ช่างภาพล็อกอินด้วยอีเมล/รหัสผ่าน (Firebase Auth) ลูกค้าไม่ต้องล็อกอิน ถ้าเปลี่ยนทีมงาน ให้แก้ทั้ง `ADMIN_EMAILS` ใน config.js และรายชื่อในกฎ Firestore
 - Google Drive API Key ฟรี มีโควตาต่อวัน ตั้ง Restrict ที่ข้อ 1 เพื่อกันคนอื่นนำคีย์ไปใช้
 - ดาวน์โหลดหลายร้อยรูปพร้อมกันบนมือถืออาจกินหน่วยความจำ แนะนำโหลดทีละหมวด หรือใช้โหมด “บันทึกลงอัลบั้ม”
 - บน Android การติดตั้ง PWA จะเปิดที่หน้าแรก (`/` = Admin) ส่วน iPhone จะเปิดหน้าที่กด Add to Home Screen

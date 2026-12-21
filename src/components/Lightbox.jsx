@@ -62,10 +62,12 @@ export default function Lightbox({ photos, index, onClose, onChange, onDownload,
               <span className="sm:hidden">อัลบั้ม</span>
             </button>
           )}
-          <button onClick={() => onDownload(photo)} className="flex h-10 items-center gap-2 rounded-full bg-white/10 px-4 text-sm hover:bg-white/20">
-            <Icon name="download" size={16} />
-            ดาวน์โหลดต้นฉบับ
-          </button>
+          {onDownload && (
+            <button onClick={() => onDownload(photo)} className="flex h-10 items-center gap-2 rounded-full bg-white/10 px-4 text-sm hover:bg-white/20">
+              <Icon name="download" size={16} />
+              ดาวน์โหลดต้นฉบับ
+            </button>
+          )}
           <button onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 hover:bg-white/20" aria-label="ปิด">
             <Icon name="x" />
           </button>

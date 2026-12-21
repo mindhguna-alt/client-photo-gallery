@@ -3,19 +3,55 @@ import { Link } from 'react-router-dom'
 import Icon from '../components/Icon'
 import FaceIndexModal from '../components/FaceIndexModal'
 import ProjectForm from '../components/ProjectForm'
+import Login from '../components/Login'
 import QRModal from '../components/QRModal'
 import ThemePicker from '../components/ThemePicker'
 import Toast from '../components/Toast'
+import { useAdmin } from '../lib/auth'
 import { CONFIG } from '../lib/config'
 import {
   clearLiveProject, createProject, deleteProject, saveGlobalTheme,
-  setLiveProject, subscribeProjects, updateProject,
+  setLiveProject, subscribeProjects, subscribeStats, updateProject,
 } from '../lib/db'
 import { firebaseConfig } from '../lib/firebaseConfig'
 import { serializeTheme, useTheme } from '../lib/ThemeContext'
-import { copyText, formatThaiDate, todayStr } from '../lib/util'
+import { copyText, formatThaiDate, galleryStatus, todayStr } from '../lib/util'
 
-const emptyForm = () => ({ title: '', eventDate: todayStr(), location: '', driveLink: '', note: '' })
+const emptyForm = () => ({
+  title: '', eventDate: todayStr(), location: '', driveLink: '', note: '',
+  enabled: true, allowDownload: true, expiresAt: '',
+})
+
+const num = (n) => (n || 0).toLocaleString('th-TH')
+
+function Badge({ children, tone = 'muted' }) {
+  const cls =
+    tone === 'warn' ? 'bg-red-50 text-red-600' : tone === 'accent' ? 'bg-accent/15 text-ink' : 'bg-line text-muted'
+  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${cls}`}>{children}</span>
+}
+
+/** ด่านล็อกอินของช่างภาพ — หน้าลูกค้า (/live, /gallery/...) ไม่ผ่านด่านนี้ */
+export default function Admin() {
+  const { user, loading, isAdmin, logout } = useAdmin()
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-accent" />
+      </div>
+    )
+  }
+  if (!user) return <Login />
+  if (!isAdmin) {
+    return (
+      <div className="mx-auto flex min-h-screen max-w-sm flex-col items-center justify-center px-6 text-center">
+        <h1 className="font-serif text-2xl font-semibold">บัญชีนี้ไม่มีสิทธิ์จัดการ</h1>
+        <p className="mt-2 text-sm text-muted">{user.email} ไม่อยู่ในรายชื่อ ADMIN_EMAILS ของแอปนี้</p>
+        <button className="btn btn-primary mt-5" onClick={logout}>ออกจากระบบ</button>
+      </div>
+    )
+  }
+  return <AdminPanel user={user} onLogout={logout} />
+}
 
 function Switch({ on, onClick, label }) {
   return (
@@ -31,8 +67,9 @@ function Switch({ on, onClick, label }) {
   )
 }
 
-export default function Admin() {
+function AdminPanel({ user, onLogout }) {
   const { theme } = useTheme()
+  const [stats, setStats] = useState({})
   const [projects, setProjects] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -53,6 +90,11 @@ export default function Admin() {
     )
   }, [configured])
 
+  useEffect(() => {
+    if (!configured) return
+    return subscribeStats(setStats, () => {})
+  }, [configured])
+
   const flash = (m) => {
     setToast(m)
     setTimeout(() => setToast(''), 1800)
@@ -71,11 +113,16 @@ export default function Admin() {
           <p className="text-[11px] tracking-[0.25em] text-muted">ADMIN</p>
           <h1 className="font-serif text-3xl font-semibold leading-tight">{CONFIG.STUDIO.name}</h1>
         </div>
-        <ThemePicker
-          onSaveGlobal={() =>
-            run(() => saveGlobalTheme(serializeTheme(theme)), 'บันทึกธีมเริ่มต้นของลูกค้าแล้ว')
-          }
-        />
+        <div className="flex items-center gap-2">
+          <ThemePicker
+            onSaveGlobal={() =>
+              run(() => saveGlobalTheme(serializeTheme(theme)), 'บันทึกธีมเริ่มต้นของลูกค้าแล้ว')
+            }
+          />
+          <button className="btn btn-ghost !h-10 !px-4" onClick={onLogout} title={user.email}>
+            ออกจากระบบ
+          </button>
+        </div>
       </header>
 
       {!configured && (
@@ -144,6 +191,18 @@ export default function Admin() {
                   {p.eventDate && <span className="inline-flex items-center gap-1"><Icon name="calendar" size={13} />{formatThaiDate(p.eventDate)}</span>}
                   {p.location && <span className="inline-flex items-center gap-1"><Icon name="pin" size={13} />{p.location}</span>}
                 </p>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {galleryStatus(p) === 'closed' && <Badge tone="warn">ปิดอยู่</Badge>}
+                  {galleryStatus(p) === 'expired' && <Badge tone="warn">หมดอายุแล้ว</Badge>}
+                  {galleryStatus(p) === 'open' && p.expiresAt && <Badge>หมดอายุ {formatThaiDate(p.expiresAt)}</Badge>}
+                  {p.allowDownload === false && <Badge tone="warn">ห้ามดาวน์โหลด</Badge>}
+                  {galleryStatus(p) === 'open' && <Badge tone="accent">เปิดอยู่</Badge>}
+                </div>
+                <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                  <span className="inline-flex items-center gap-1"><Icon name="eye" size={13} />เปิดดู {num(stats[p.id]?.views)} ครั้ง ({num(stats[p.id]?.visitors)} เครื่อง)</span>
+                  <span className="inline-flex items-center gap-1"><Icon name="download" size={13} />ดาวน์โหลด {num(stats[p.id]?.downloads)} ครั้ง ({num(stats[p.id]?.downloadedPhotos)} รูป)</span>
+                  {stats[p.id]?.faceSearches ? <span className="inline-flex items-center gap-1"><Icon name="face" size={13} />ค้นหาใบหน้า {num(stats[p.id].faceSearches)} ครั้ง</span> : null}
+                </p>
               </div>
               <label className="flex shrink-0 flex-col items-center gap-1 text-[10px] text-muted">
                 <Switch
@@ -162,6 +221,12 @@ export default function Admin() {
               </button>
               <button className="btn btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setQr({ title: p.title, subtitle: 'QR Code เฉพาะงานนี้', url: galleryUrl(p), filename: `qr-${p.id}` })}>
                 <Icon name="qr" size={14} /> QR
+              </button>
+              <button
+                className="btn btn-ghost !px-3 !py-1.5 text-xs"
+                onClick={() => run(() => updateProject(p.id, { enabled: p.enabled === false }), p.enabled === false ? 'เปิดแกลลอรี่ให้ลูกค้าแล้ว' : 'ปิดแกลลอรี่แล้ว')}
+              >
+                {p.enabled === false ? 'เปิดแกลลอรี่' : 'ปิดแกลลอรี่'}
               </button>
               <button className="btn btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setIndexing(p)}>
                 <Icon name="face" size={14} /> ดัชนีใบหน้า{p.faceIndexedCount ? ` (${p.faceIndexedCount})` : ''}

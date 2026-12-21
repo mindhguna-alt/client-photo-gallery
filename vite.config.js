@@ -7,7 +7,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {
-        manualChunks: { firebase: ['firebase/app', 'firebase/firestore'] },
+        manualChunks: { firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore'] },
       },
     },
   },

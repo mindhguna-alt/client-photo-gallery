@@ -1,0 +1,24 @@
+// ============================================================
+//  CONFIG — แก้ข้อมูลสตูดิโอและ API Key ได้ที่ไฟล์นี้ไฟล์เดียว
+// ============================================================
+
+export const CONFIG = {
+  // Google Drive API Key (ดูวิธีสร้างใน README.md)
+  GOOGLE_API_KEY: 'YOUR_GOOGLE_DRIVE_API_KEY',
+
+  // ข้อมูลสตูดิโอ (แสดงใน Footer และปุ่มลอยมุมขวาล่าง)
+  STUDIO: {
+    name: 'Your Studio Name',
+    tagline: 'Wedding · Ordination · Events',
+    phone: '0812345678',
+    lineId: 'yourlineid', // ไม่ต้องใส่ @ นำหน้า
+    facebook: 'https://facebook.com/yourstudio',
+    instagram: 'https://instagram.com/yourstudio',
+  },
+
+  // ธีมสีเริ่มต้น (id จาก src/lib/theme.js)
+  DEFAULT_THEME: 'champagne',
+
+  // ค้างรีเฟรชอัตโนมัติหน้าแกลลอรี่ทุกกี่วินาที (0 = ปิด)
+  AUTO_REFRESH_SECONDS: 0,
+}

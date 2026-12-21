@@ -4,11 +4,11 @@
 
 export const CONFIG = {
   // Google Drive API Key (ดูวิธีสร้างใน README.md)
-  GOOGLE_API_KEY: 'YOUR_GOOGLE_DRIVE_API_KEY',
+  GOOGLE_API_KEY: 'AIzaSyA806e9Vh_s0JRjJGUIpKUEfD4FqsAoZFs',
 
   // อีเมลของช่างภาพ/ทีมที่เข้าหน้า Admin ได้ (ต้องตรงกับที่ใส่ในกฎ Firestore ด้วย ดู README ข้อ 2)
   // หน้าลูกค้า (/live, /gallery/...) ไม่ต้องล็อกอิน
-  ADMIN_EMAILS: ['you@example.com'],
+  ADMIN_EMAILS: ['mindhguna@gmail.com'],
 
   // ข้อมูลสตูดิโอ (แสดงใน Footer และปุ่มลอยมุมขวาล่าง)
   STUDIO: {

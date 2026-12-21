@@ -4,7 +4,7 @@
 
 export const CONFIG = {
   // Google Drive API Key (ดูวิธีสร้างใน README.md)
-  GOOGLE_API_KEY: 'YOUR_GOOGLE_DRIVE_API_KEY',
+  GOOGLE_API_KEY: 'AIzaSyBso7RyCFO_3iGuSxqchuokok19llm0vtQ',
 
   // ข้อมูลสตูดิโอ (แสดงใน Footer และปุ่มลอยมุมขวาล่าง)
   STUDIO: {

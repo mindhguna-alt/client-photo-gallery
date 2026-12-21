@@ -178,3 +178,17 @@ export async function trackFaceSearch(projectId) {
     await setDoc(statsRef(projectId), { faceSearches: increment(1) }, { merge: true })
   } catch {}
 }
+
+/* ---------- ข้อมูลสตูดิโอ (settings/studio) แก้ได้จากหน้า /settings ---------- */
+export async function loadStudio() {
+  const s = await getDoc(doc(db, SETTINGS, 'studio'))
+  if (!s.exists()) return null
+  const { updatedAt, ...rest } = s.data()
+  return rest
+}
+export async function saveStudio(data) {
+  return setDoc(doc(db, SETTINGS, 'studio'), { ...data, updatedAt: serverTimestamp() })
+}
+export async function resetStudio() {
+  return deleteDoc(doc(db, SETTINGS, 'studio'))
+}

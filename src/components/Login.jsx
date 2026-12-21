@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { authErrorMessage, login, resetPassword } from '../lib/auth'
-import { CONFIG } from '../lib/config'
+import { useStudio } from '../lib/StudioContext'
 import { firebaseConfig } from '../lib/firebaseConfig'
 import { useInstall } from '../lib/install'
 import Icon from './Icon'
@@ -53,6 +53,7 @@ function InstallApp() {
 }
 
 export default function Login() {
+  const { studio } = useStudio()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
@@ -91,7 +92,7 @@ export default function Login() {
     <div className="flex min-h-screen items-center justify-center px-4 py-10">
       <form onSubmit={submit} className="card fade-up w-full max-w-sm p-7">
         <p className="text-center text-[11px] tracking-[0.3em] text-muted">PHOTOGRAPHER</p>
-        <h1 className="mt-1 text-center font-serif text-3xl font-semibold leading-tight">{CONFIG.STUDIO.name}</h1>
+        <h1 className="mt-1 text-center font-serif text-3xl font-semibold leading-tight">{studio.name}</h1>
         <div className="mx-auto my-4 h-px w-10 bg-accent" />
         <p className="mb-5 text-center text-sm text-muted">เข้าสู่ระบบจัดการแกลลอรี่</p>
 

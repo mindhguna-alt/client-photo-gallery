@@ -15,6 +15,7 @@ import {
 } from '../lib/db'
 import { extractFolderId, loadGallery, thumbUrl } from '../lib/drive'
 import { canShareFiles, downloadOne, shareOne } from '../lib/download'
+import { useStudio } from '../lib/StudioContext'
 import { hasLocalTheme, useTheme } from '../lib/ThemeContext'
 import { copyText, formatThaiDate, galleryStatus, isRecent } from '../lib/util'
 
@@ -29,6 +30,7 @@ export default function Gallery({ mode }) {
   const { id } = useParams()
   const { applySerialized } = useTheme()
   const { isAdmin } = useAdmin() // ลูกค้าไม่ต้องล็อกอิน ค่านี้จะเป็น false
+  const { studio } = useStudio()
   const [force, setForce] = useState(false) // ช่างภาพขอดูแกลลอรี่ที่ปิดอยู่
   const [project, setProject] = useState(null)
   const [data, setData] = useState(null)
@@ -262,7 +264,7 @@ export default function Gallery({ mode }) {
 
       {/* Hero */}
       <header className="px-6 pb-8 pt-16 text-center">
-        <p className="text-[11px] tracking-[0.3em] text-accent">{CONFIG.STUDIO.name.toUpperCase()}</p>
+        <p className="text-[11px] tracking-[0.3em] text-accent">{studio.name.toUpperCase()}</p>
         <h1 className="fade-up mt-3 font-serif text-4xl font-semibold leading-tight sm:text-5xl">{project.title}</h1>
         <div className="mx-auto my-4 h-px w-12 bg-accent" />
         <p className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted">

@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
+import { StudioProvider } from './lib/StudioContext'
 import { ThemeProvider } from './lib/ThemeContext'
 import { initInstall } from './lib/install'
 import { applyTheme, getSavedTheme } from './lib/theme'
@@ -15,9 +16,11 @@ applyTheme(getSavedTheme())
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ThemeProvider>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
+      <StudioProvider>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </StudioProvider>
     </ThemeProvider>
   </React.StrictMode>,
 )

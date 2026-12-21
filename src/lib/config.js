@@ -4,25 +4,25 @@
 
 export const CONFIG = {
   // Google Drive API Key (ดูวิธีสร้างใน README.md)
-  GOOGLE_API_KEY: 'AIzaSyBso7RyCFO_3iGuSxqchuokok19llm0vtQ',
+  GOOGLE_API_KEY: 'YOUR_GOOGLE_DRIVE_API_KEY',
 
   // อีเมลของช่างภาพ/ทีมที่เข้าหน้า Admin ได้ (ต้องตรงกับที่ใส่ในกฎ Firestore ด้วย ดู README ข้อ 2)
   // หน้าลูกค้า (/live, /gallery/...) ไม่ต้องล็อกอิน
-  ADMIN_EMAILS: ['mindhguna@gmail.com'],
+  ADMIN_EMAILS: ['you@example.com'],
 
   // ข้อมูลสตูดิโอ (แสดงใน Footer และปุ่มลอยมุมขวาล่าง)
   STUDIO: {
-    name: 'Meelux. Studio',
+    name: 'Your Studio Name',
     tagline: 'Wedding · Ordination · Events',
-    phone: '0927697123',
-    lineId: 'Sarotee', // ไม่ต้องใส่ @ นำหน้า
-    facebook: 'https://www.facebook.com/Meelux.Studio/',
-    instagram: 'https://www.instagram.com/mindhug_95?bqrl=MThzMnFrMTZ2dDlmYw==',
+    phone: '0812345678',
+    lineId: 'yourlineid', // ไม่ต้องใส่ @ นำหน้า
+    facebook: 'https://facebook.com/yourstudio',
+    instagram: 'https://instagram.com/yourstudio',
   },
 
   // ธีมสีเริ่มต้น (id จาก src/lib/theme.js)
   DEFAULT_THEME: 'champagne',
 
   // ค้างรีเฟรชอัตโนมัติหน้าแกลลอรี่ทุกกี่วินาที (0 = ปิด)
-  AUTO_REFRESH_SECONDS: 10,
+  AUTO_REFRESH_SECONDS: 0,
 }

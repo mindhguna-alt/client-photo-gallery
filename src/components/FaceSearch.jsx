@@ -3,7 +3,7 @@ import { loadFaceIndex } from '../lib/db'
 import {
   bestScore, cacheGetAll, cachePut, descriptorFromFile, loadModels, scanPhoto,
 } from '../lib/faces'
-import { CONFIG } from '../lib/config'
+import { useStudio } from '../lib/StudioContext'
 import Icon from './Icon'
 
 const CONSENT_KEY = 'face-consent-v1'
@@ -16,6 +16,7 @@ const readConsent = () => {
  *        → เทียบกับดัชนีใบหน้าที่ช่างภาพสร้างไว้ → สแกนเฉพาะรูปใหม่ที่ยังไม่อยู่ในดัชนี
  */
 export default function FaceSearch({ project, photos, onScores, onDone, onClose }) {
+  const { studio } = useStudio()
   const [stage, setStage] = useState('pick') // pick | working | error
   const [msg, setMsg] = useState('')
   const [progress, setProgress] = useState(null)
@@ -192,7 +193,7 @@ export default function FaceSearch({ project, photos, onScores, onDone, onClose 
                 <span>
                   ฉันยินยอมให้ระบบวิเคราะห์ใบหน้าจากรูปของฉัน เพื่อค้นหารูปของฉันในงานนี้เท่านั้น
                   รูปของฉันประมวลผลบนเครื่องนี้และไม่ถูกจัดเก็บ ส่วนใบหน้าในรูปงานถูกเก็บเป็นตัวเลขเพื่อการค้นหาเท่านั้น
-                  ขอลบหรือถอนความยินยอมได้โดยติดต่อ {CONFIG.STUDIO.name}
+                  ขอลบหรือถอนความยินยอมได้โดยติดต่อ {studio.name}
                 </span>
               </label>
             )}

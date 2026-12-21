@@ -3,17 +3,16 @@ import { Link } from 'react-router-dom'
 import Icon from '../components/Icon'
 import FaceIndexModal from '../components/FaceIndexModal'
 import ProjectForm from '../components/ProjectForm'
-import Login from '../components/Login'
+import AdminGate from '../components/AdminGate'
 import QRModal from '../components/QRModal'
 import ThemePicker from '../components/ThemePicker'
 import Toast from '../components/Toast'
-import { useAdmin } from '../lib/auth'
-import { CONFIG } from '../lib/config'
 import {
   clearLiveProject, createProject, deleteProject, saveGlobalTheme,
   setLiveProject, subscribeProjects, subscribeStats, updateProject,
 } from '../lib/db'
 import { firebaseConfig } from '../lib/firebaseConfig'
+import { useStudio } from '../lib/StudioContext'
 import { serializeTheme, useTheme } from '../lib/ThemeContext'
 import { copyText, formatThaiDate, galleryStatus, todayStr } from '../lib/util'
 
@@ -30,45 +29,14 @@ function Badge({ children, tone = 'muted' }) {
   return <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${cls}`}>{children}</span>
 }
 
-/** ด่านล็อกอินของช่างภาพ — หน้าลูกค้า (/live, /gallery/...) ไม่ผ่านด่านนี้ */
+/** หน้าจัดการของช่างภาพ (ต้องล็อกอิน) หน้าลูกค้า (/live, /gallery/...) ไม่ผ่านด่านนี้ */
 export default function Admin() {
-  const { user, loading, isAdmin, logout } = useAdmin()
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-accent" />
-      </div>
-    )
-  }
-  if (!user) return <Login />
-  if (!isAdmin) {
-    return (
-      <div className="mx-auto flex min-h-screen max-w-sm flex-col items-center justify-center px-6 text-center">
-        <h1 className="font-serif text-2xl font-semibold">บัญชีนี้ไม่มีสิทธิ์จัดการ</h1>
-        <p className="mt-2 text-sm text-muted">{user.email} ไม่อยู่ในรายชื่อ ADMIN_EMAILS ของแอปนี้</p>
-        <button className="btn btn-primary mt-5" onClick={logout}>ออกจากระบบ</button>
-      </div>
-    )
-  }
-  return <AdminPanel user={user} onLogout={logout} />
-}
-
-function Switch({ on, onClick, label }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={onClick}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? 'bg-accent' : 'bg-line'}`}
-    >
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? 'left-[22px]' : 'left-0.5'}`} />
-    </button>
-  )
+  return <AdminGate>{({ user, logout }) => <AdminPanel user={user} onLogout={logout} />}</AdminGate>
 }
 
 function AdminPanel({ user, onLogout }) {
   const { theme } = useTheme()
+  const { studio } = useStudio()
   const [stats, setStats] = useState({})
   const [projects, setProjects] = useState([])
   const [loading, setLoading] = useState(true)
@@ -111,14 +79,15 @@ function AdminPanel({ user, onLogout }) {
       <header className="mb-6 flex items-center justify-between">
         <div>
           <p className="text-[11px] tracking-[0.25em] text-muted">ADMIN</p>
-          <h1 className="font-serif text-3xl font-semibold leading-tight">{CONFIG.STUDIO.name}</h1>
+          <h1 className="font-serif text-3xl font-semibold leading-tight">{studio.name}</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <ThemePicker
             onSaveGlobal={() =>
               run(() => saveGlobalTheme(serializeTheme(theme)), 'บันทึกธีมเริ่มต้นของลูกค้าแล้ว')
             }
           />
+          <Link to="/settings" className="btn btn-ghost !h-10 !px-4">ตั้งค่าสตูดิโอ</Link>
           <button className="btn btn-ghost !h-10 !px-4" onClick={onLogout} title={user.email}>
             ออกจากระบบ
           </button>

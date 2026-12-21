@@ -8,12 +8,12 @@ export const CONFIG = {
 
   // ข้อมูลสตูดิโอ (แสดงใน Footer และปุ่มลอยมุมขวาล่าง)
   STUDIO: {
-    name: 'Your Studio Name',
+    name: 'Meelux Studio',
     tagline: 'Wedding · Ordination · Events',
-    phone: '0812345678',
-    lineId: 'yourlineid', // ไม่ต้องใส่ @ นำหน้า
-    facebook: 'https://facebook.com/yourstudio',
-    instagram: 'https://instagram.com/yourstudio',
+    phone: '0927697123',
+    lineId: 'Sarotee', // ไม่ต้องใส่ @ นำหน้า
+    facebook: 'https://www.facebook.com/Meelux.Studio/',
+    instagram: '',
   },
 
   // ธีมสีเริ่มต้น (id จาก src/lib/theme.js)

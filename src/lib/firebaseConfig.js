@@ -7,12 +7,12 @@ import { getAuth } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 
 export const firebaseConfig = {
-  apiKey: 'YOUR_FIREBASE_API_KEY',
-  authDomain: 'YOUR_PROJECT.firebaseapp.com',
-  projectId: 'YOUR_PROJECT_ID',
-  storageBucket: 'YOUR_PROJECT.appspot.com',
-  messagingSenderId: 'YOUR_SENDER_ID',
-  appId: 'YOUR_APP_ID',
+  apiKey: 'AIzaSyA806e9Vh_s0JRjJGUIpKUEfD4FqsAoZFs',
+  authDomain: 'https://firebaseapp.com',
+  projectId: 'client-gallery-7b2e0',
+  storageBucket: 'client-gallery-7b2e0.firebasestorage.app',
+  messagingSenderId: '683003099232',
+  appId: '1:683003099232:web:daebb27582a0054427eb05',
 }
 
 const app = initializeApp(firebaseConfig)

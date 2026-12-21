@@ -2,7 +2,7 @@ import { initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: "AIzaSyA806e9Vh_s0JRjJGUIpKUEfD4FqsAoZFs",
   authDomain: "https://firebaseapp.com",
   projectId: "client-gallery-7b2e0",
@@ -12,6 +12,10 @@ const firebaseConfig = {
   measurementId: "G-ZQZJC3CWR4"
 };
 
-const app = initializeApp(firebaseConfig);
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId
+);
+
+export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);

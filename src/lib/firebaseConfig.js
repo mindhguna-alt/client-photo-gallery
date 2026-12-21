@@ -7,7 +7,7 @@ import { getAuth } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 
 export const firebaseConfig = {
-  apiKey: 'AIzaSyBso7RyCFO_3iGuSxqchuokok19llm0vtQ',
+  apiKey: 'AIzaSyA806e9Vh_s0JRjJGUIpKUEfD4FqsAoZFs',
   authDomain: 'https://firebaseapp.com',
   projectId: 'client-gallery-7b2e0',
   storageBucket: 'client-gallery-7b2e0.firebasestorage.app',

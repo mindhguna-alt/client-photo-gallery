@@ -29,6 +29,26 @@ function Badge({ children, tone = 'muted' }) {
     tone === 'warn' ? 'bg-red-50 text-red-600' : tone === 'accent' ? 'bg-accent/15 text-ink' : 'bg-line text-muted'
   return <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${cls}`}>{children}</span>
 }
+function Switch({ on, label, onClick }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={onClick}
+      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+        on ? 'bg-accent' : 'bg-line'
+      }`}
+    >
+      <span
+        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+          on ? 'translate-x-4' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  )
+}
 
 /** หน้าจัดการของช่างภาพ (ต้องล็อกอิน) หน้าลูกค้า (/live, /gallery/...) ไม่ผ่านด่านนี้ */
 export default function Admin() {

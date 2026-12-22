@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import AdminGate from '../components/AdminGate'
 import Icon from '../components/Icon'
 import Toast from '../components/Toast'
-import { resetStudio, saveStudio } from '../lib/db'
+import { saveStudio } from '../lib/db'
 import { useStudio } from '../lib/StudioContext'
 
 const toUrl = (v, base) => {
@@ -14,7 +14,20 @@ const toUrl = (v, base) => {
 }
 
 export default function Settings() {
-  return <AdminGate>{({ user, logout }) => <SettingsForm user={user} onLogout={logout} />}</AdminGate>
+  return <AdminGate>{({ user, logout }) => <SettingsLoader user={user} onLogout={logout} />}</AdminGate>
+}
+
+/** รอโหลดข้อมูลสตูดิโอของเราจาก Firestore ก่อน ไม่งั้นฟอร์มจะขึ้นค่าเริ่มต้นแล้วบันทึกทับของจริง */
+function SettingsLoader({ user, onLogout }) {
+  const { fresh } = useStudio()
+  if (!fresh) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-accent" />
+      </div>
+    )
+  }
+  return <SettingsForm user={user} onLogout={onLogout} />
 }
 
 function SettingsForm({ user, onLogout }) {
@@ -52,25 +65,14 @@ function SettingsForm({ user, onLogout }) {
     setBusy(true)
     try {
       const data = clean()
-      await saveStudio(data)
+      await saveStudio(user.uid, data)
       setStudio(data)
       setV({ ...v, ...data })
-      flash('บันทึกแล้ว ชื่อและช่องทางติดต่อเปลี่ยนทั้งเว็บเรียบร้อย')
+      flash('บันทึกแล้ว หน้าแกลลอรี่ของลูกค้าทีมคุณจะแสดงข้อมูลใหม่นี้')
     } catch (ex) {
       setError(ex.message || 'บันทึกไม่สำเร็จ ตรวจสอบกฎ Firestore และการล็อกอิน')
     } finally {
       setBusy(false)
-    }
-  }
-
-  const reset = async () => {
-    if (!window.confirm('คืนค่าเริ่มต้นตามไฟล์ config.js ?')) return
-    try {
-      await resetStudio()
-      setStudio(null)
-      flash('คืนค่าเริ่มต้นแล้ว รีเฟรชหน้าเพื่อดูค่าในฟอร์ม')
-    } catch (ex) {
-      setError(ex.message || 'คืนค่าไม่สำเร็จ')
     }
   }
 
@@ -125,7 +127,6 @@ function SettingsForm({ user, onLogout }) {
             <button type="submit" disabled={busy} className="btn btn-primary flex-1 !py-3">
               {busy ? 'กำลังบันทึก…' : 'บันทึก'}
             </button>
-            <button type="button" onClick={reset} className="btn btn-ghost">คืนค่าเริ่มต้น</button>
           </div>
         </form>
 
@@ -144,7 +145,7 @@ function SettingsForm({ user, onLogout }) {
             </div>
           </div>
           <p className="mt-3 text-[11px] leading-relaxed text-muted">
-            ชื่อนี้แสดงในหน้าล็อกอิน หน้าแกลลอรี่ลูกค้า ส่วนท้ายเว็บ และข้อความยินยอม ส่วนชื่อใต้ไอคอนแอปที่ติดตั้งลงมือถือไปแล้วแก้ที่ไฟล์ public/manifest.json (ดู README)
+            ข้อมูลนี้เป็นของทีมคุณเท่านั้น แสดงในหน้า Admin หน้าแกลลอรี่ลูกค้า ส่วนท้ายเว็บ และข้อความยินยอม ส่วนชื่อใต้ไอคอนแอปที่ติดตั้งลงมือถือไปแล้วแก้ที่ไฟล์ public/manifest.json (ดู README)
           </p>
         </aside>
       </div>

@@ -9,7 +9,8 @@ export default function App() {
       <Route path="/" element={<Admin />} />
       <Route path="/admin" element={<Admin />} />
       <Route path="/settings" element={<Settings />} />
-      <Route path="/live"element={<Gallery mode="live" />} />
+      <Route path="/live/:uid" element={<Gallery mode="live" />} />
+      <Route path="/live" element={<Gallery mode="live" />} />
       <Route path="/gallery/:id" element={<Gallery mode="project" />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

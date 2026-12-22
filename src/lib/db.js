@@ -1,24 +1,35 @@
 import {
   addDoc, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot,
-  orderBy, query, serverTimestamp, updateDoc, writeBatch, setDoc, deleteField, increment,
+  limit, query, serverTimestamp, updateDoc, where, writeBatch, setDoc, deleteField, increment,
 } from 'firebase/firestore'
 import { db } from './firebaseConfig'
 
 const PROJECTS = 'projects'
-const SETTINGS = 'settings'
+const STUDIOS = 'studios'
 
-export function subscribeProjects(cb, onError) {
-  const q = query(collection(db, PROJECTS), orderBy('createdAt', 'desc'))
+const ms = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : Infinity) // รอเซิร์ฟเวอร์ใส่เวลา = ใหม่สุด
+
+/** โปรเจกต์ของช่างภาพคนนั้นเท่านั้น (เรียงฝั่งเครื่อง จึงไม่ต้องสร้าง index ใน Firestore) */
+export function subscribeProjects(uid, cb, onError) {
+  const q = query(collection(db, PROJECTS), where('ownerUid', '==', uid))
   return onSnapshot(
     q,
-    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    (snap) =>
+      cb(
+        snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((x, y) => ms(y.createdAt) - ms(x.createdAt)),
+      ),
     onError,
   )
 }
 
-export async function createProject(data) {
+export async function createProject(data, uid) {
+  if (!uid) throw new Error('กรุณาเข้าสู่ระบบก่อน')
   return addDoc(collection(db, PROJECTS), {
     ...data,
+    ownerUid: uid,
+    studioId: uid,
     isLive: false,
     createdAt: serverTimestamp(),
   })
@@ -29,8 +40,10 @@ export async function updateProject(id, data) {
 }
 
 export async function deleteProject(id) {
+  // ลบข้อมูลลูกก่อน เพราะกฎ Firestore ตรวจเจ้าของจากเอกสารโปรเจกต์
   const faces = await getDocs(collection(db, PROJECTS, id, 'faces')).catch(() => null)
   if (faces) await Promise.all(faces.docs.map((d) => deleteDoc(d.ref)))
+  await deleteDoc(statsRef(id)).catch(() => {})
   return deleteDoc(doc(db, PROJECTS, id))
 }
 
@@ -84,38 +97,29 @@ export async function getProject(id) {
   return snap.exists() ? { id: snap.id, ...snap.data() } : null
 }
 
-/** ตั้งงานเป็น Live Event — เปิดได้ทีละ 1 งาน (ปิดงานอื่นทั้งหมดในแบตช์เดียว) */
-export async function setLiveProject(id) {
-  const snap = await getDocs(collection(db, PROJECTS))
+/** ตั้งงานเป็น Live Event ของช่างภาพคนนี้ — เปิดได้ทีละ 1 งานต่อคน (ไม่แตะงานของทีมอื่น) */
+export async function setLiveProject(id, uid) {
+  const snap = await getDocs(query(collection(db, PROJECTS), where('ownerUid', '==', uid)))
   const batch = writeBatch(db)
   snap.docs.forEach((d) => {
-    batch.update(d.ref, { isLive: d.id === id })
+    const want = d.id === id
+    if (!!d.data().isLive !== want) batch.update(d.ref, { isLive: want })
   })
-  batch.set(doc(db, SETTINGS, 'live'), { projectId: id || null }, { merge: true })
   await batch.commit()
 }
 
-export async function clearLiveProject() {
-  const snap = await getDocs(collection(db, PROJECTS))
-  const batch = writeBatch(db)
-  snap.docs.forEach((d) => batch.update(d.ref, { isLive: false }))
-  batch.set(doc(db, SETTINGS, 'live'), { projectId: null }, { merge: true })
-  await batch.commit()
+export async function clearLiveProject(uid) {
+  return setLiveProject(null, uid)
 }
 
-export async function getLiveProject() {
-  const live = await getDoc(doc(db, SETTINGS, 'live'))
-  const id = live.exists() ? live.data().projectId : null
-  return id ? getProject(id) : null
-}
-
-/** บันทึกธีมสีที่ช่างภาพเลือก (ใช้เป็นค่าเริ่มต้นของลูกค้า) */
-export async function saveGlobalTheme(theme) {
-  return setDoc(doc(db, SETTINGS, 'theme'), theme, { merge: true })
-}
-export async function loadGlobalTheme() {
-  const s = await getDoc(doc(db, SETTINGS, 'theme'))
-  return s.exists() ? s.data() : null
+/** งาน Live ปัจจุบันของช่างภาพ uid (ใช้ที่หน้า /live/:uid) */
+export async function getLiveProject(uid) {
+  if (!uid) return null
+  const snap = await getDocs(
+    query(collection(db, PROJECTS), where('ownerUid', '==', uid), where('isLive', '==', true), limit(1)),
+  )
+  const d = snap.docs[0]
+  return d ? { id: d.id, ...d.data() } : null
 }
 
 /** ลบดัชนีใบหน้าของโปรเจกต์ทั้งหมด */
@@ -131,16 +135,22 @@ export async function deleteFaceIndex(projectId) {
    ลูกค้าเขียนได้เฉพาะเพิ่มตัวนับทีละน้อย (จำกัดในกฎ Firestore) ช่างภาพเท่านั้นที่อ่านได้ */
 const statsRef = (id) => doc(db, 'stats', id)
 
-export function subscribeStats(cb, onError) {
-  return onSnapshot(
-    collection(db, 'stats'),
-    (snap) => {
-      const m = {}
-      snap.docs.forEach((d) => (m[d.id] = d.data()))
-      cb(m)
-    },
-    onError,
+/** ฟังสถิติเฉพาะโปรเจกต์ที่ส่งมา (ของเจ้าของเท่านั้น) กฎ Firestore ก็ตรวจเจ้าของซ้ำอีกชั้น */
+export function subscribeStats(projectIds, cb) {
+  const m = {}
+  const offs = projectIds.map((id) =>
+    onSnapshot(
+      statsRef(id),
+      (s) => {
+        if (s.exists()) m[id] = s.data()
+        else delete m[id]
+        cb({ ...m })
+      },
+      () => {},
+    ),
   )
+  if (!projectIds.length) cb({})
+  return () => offs.forEach((o) => o())
 }
 
 /** นับการเปิดดู: 1 ครั้งต่อเซสชัน และนับ "เครื่องที่เคยเข้า" แยกอีกค่า */
@@ -179,16 +189,48 @@ export async function trackFaceSearch(projectId) {
   } catch {}
 }
 
-/* ---------- ข้อมูลสตูดิโอ (settings/studio) แก้ได้จากหน้า /settings ---------- */
-export async function loadStudio() {
-  const s = await getDoc(doc(db, SETTINGS, 'studio'))
-  if (!s.exists()) return null
-  const { updatedAt, ...rest } = s.data()
+/* ---------- ข้อมูลสตูดิโอรายทีม (studios/{uid}) ----------
+   อ่านได้ทุกคน (หน้าลูกค้าดึงชื่อร้าน/ช่องทางติดต่อ/ธีมของเจ้าของงาน) เขียนได้เฉพาะเจ้าของ
+   ห้ามใส่ข้อมูลส่วนตัว เช่น อีเมล ในเอกสารนี้ */
+export const STUDIO_DEFAULTS = { name: 'สตูดิโอของฉัน', tagline: '', phone: '', lineId: '', facebook: '', instagram: '' }
+
+const clean = (d) => {
+  const { updatedAt, createdAt, ...rest } = d
   return rest
 }
-export async function saveStudio(data) {
-  return setDoc(doc(db, SETTINGS, 'studio'), { ...data, updatedAt: serverTimestamp() })
+
+export async function loadStudio(uid) {
+  if (!uid) return null
+  const s = await getDoc(doc(db, STUDIOS, uid))
+  return s.exists() ? clean(s.data()) : null
 }
-export async function resetStudio() {
-  return deleteDoc(doc(db, SETTINGS, 'studio'))
+
+let pendingName = null
+/** ใช้ตอนสมัครสมาชิก เพื่อให้ ensureStudio ใช้ชื่อที่กรอกไว้ */
+export const setPendingStudioName = (n) => { pendingName = (n || '').trim() || null }
+
+const inflight = new Map()
+/** สร้าง studios/{uid} ถ้ายังไม่มี (สมัครครั้งแรก หรือบัญชีเก่าที่ยังไม่มีเอกสาร) คืนค่าข้อมูลสตูดิโอ */
+export function ensureStudio(uid) {
+  if (inflight.has(uid)) return inflight.get(uid)
+  const p = (async () => {
+    const ref = doc(db, STUDIOS, uid)
+    const s = await getDoc(ref)
+    if (s.exists()) return clean(s.data())
+    const data = { ...STUDIO_DEFAULTS, ...(pendingName ? { name: pendingName } : {}) }
+    pendingName = null
+    await setDoc(ref, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    return data
+  })().finally(() => inflight.delete(uid))
+  inflight.set(uid, p)
+  return p
+}
+
+export async function saveStudio(uid, data) {
+  return setDoc(doc(db, STUDIOS, uid), { ...data, updatedAt: serverTimestamp() }, { merge: true })
+}
+
+/** ธีมสีเริ่มต้นสำหรับลูกค้าของทีมนี้ */
+export async function saveStudioTheme(uid, theme) {
+  return setDoc(doc(db, STUDIOS, uid), { theme, updatedAt: serverTimestamp() }, { merge: true })
 }

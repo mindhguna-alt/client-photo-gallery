@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { canShareFiles, downloadZip, prepareShareBatches } from '../lib/download'
+import { lineShareUrl } from '../lib/line'
 import Icon from './Icon'
 
 const mb = (b) => (b ? `~${Math.max(1, Math.round(b / 1048576))} MB` : '')
@@ -8,7 +9,7 @@ const mb = (b) => (b ? `~${Math.max(1, Math.round(b / 1048576))} MB` : '')
  * แผงเลือกดาวน์โหลด (เด้งขึ้นจากปุ่มลอย) ดาวน์โหลดในแอปทั้งหมด ไม่เปิดหน้า Google Drive
  * options: [{ id, label, photos }]
  */
-export default function DownloadSheet({ options, initialChoice, projectName, onSelectMode, onClose, flash, onTrack }) {
+export default function DownloadSheet({ options, initialChoice, projectName, onSelectMode, onClose, flash, onTrack, shareUrl }) {
   const trackedRef = useRef(false)
   const [choice, setChoice] = useState(initialChoice || options[0]?.id)
   const [mode, setMode] = useState('zip') // zip | share
@@ -80,12 +81,12 @@ export default function DownloadSheet({ options, initialChoice, projectName, onS
 
         {batches ? (
           <div>
-            <p className="mb-3 text-sm text-muted">เตรียมไฟล์ครบแล้ว กดทีละชุดแล้วเลือก “บันทึกรูปภาพ” ในหน้าต่างที่เด้งขึ้นมา</p>
+            <p className="mb-3 text-sm text-muted">เตรียมไฟล์ครบแล้ว กดทีละชุด แล้วเลือก LINE (ส่งเข้าแชทหรือ Keep) หรือเลือก “บันทึกรูปภาพ” ในหน้าต่างที่เด้งขึ้นมา</p>
             <div className="space-y-2">
               {batches.map((b, i) => (
                 <button key={i} disabled={!b} onClick={() => shareBatch(i)} className={`btn w-full !justify-between ${b ? 'btn-primary' : 'btn-ghost'}`}>
                   <span>ชุดที่ {i + 1}/{batches.length}{b ? ` (${b.length} รูป)` : ''}</span>
-                  <span>{b ? 'บันทึกลงอัลบั้ม' : '✓ แล้ว'}</span>
+                  <span>{b ? 'ส่งต่อ / บันทึก' : '✓ แล้ว'}</span>
                 </button>
               ))}
             </div>
@@ -135,7 +136,7 @@ export default function DownloadSheet({ options, initialChoice, projectName, onS
 
             {canShare && (
               <div className="mt-4 grid grid-cols-2 gap-1 rounded-full border border-line bg-bg p-1 text-sm">
-                {[['zip', 'ไฟล์ ZIP'], ['share', 'บันทึกลงอัลบั้ม']].map(([k, l]) => (
+                {[['zip', 'ไฟล์ ZIP'], ['share', 'ส่งเข้า LINE / อัลบั้ม']].map(([k, l]) => (
                   <button key={k} onClick={() => setMode(k)} className={`rounded-full py-1.5 transition ${mode === k ? 'bg-accent text-accent-ink' : 'text-muted'}`}>{l}</button>
                 ))}
               </div>
@@ -148,8 +149,23 @@ export default function DownloadSheet({ options, initialChoice, projectName, onS
               ดาวน์โหลด {current?.photos.length || 0} รูป {mb(bytes)}
             </button>
             <p className="mt-2 text-center text-[11px] text-muted">
-              ได้ไฟล์ต้นฉบับความละเอียดเต็ม · {mode === 'zip' ? 'รูปเยอะจะแบ่งเป็นหลายไฟล์ ZIP อัตโนมัติ' : 'เหมาะกับมือถือ รูปจะเข้าอัลบั้มโดยตรง'}
+              ได้ไฟล์ต้นฉบับความละเอียดเต็ม · {mode === 'zip' ? 'รูปเยอะจะแบ่งเป็นหลายไฟล์ ZIP อัตโนมัติ' : 'เหมาะกับมือถือ กดแล้วเลือก LINE เพื่อส่งเข้าแชท/Keep หรือเลือกบันทึกรูปภาพเข้าอัลบั้ม'}
             </p>
+            {!canShare && (
+              <p className="mt-2 rounded-lg bg-bg px-3 py-2 text-center text-[11px] text-muted">
+                เบราว์เซอร์นี้ส่งรูปเข้า LINE โดยตรงไม่ได้ ใช้ไฟล์ ZIP แทน หรือเปิดลิงก์นี้ใน Safari/Chrome บนมือถือ
+              </p>
+            )}
+            {shareUrl && (
+              <a
+                href={lineShareUrl(`ดูรูปจากงาน “${projectName}” ได้ที่ ${shareUrl}`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost mt-3 w-full"
+              >
+                <Icon name="chat" size={16} /> แชร์ลิงก์แกลลอรี่เข้า LINE
+              </a>
+            )}
           </>
         )}
       </div>

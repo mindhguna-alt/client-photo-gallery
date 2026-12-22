@@ -8,7 +8,7 @@
 client-photo-gallery/
 ├─ index.html
 ├─ package.json / vite.config.js / tailwind.config.js / postcss.config.js
-├─ vercel.json                 ← rewrite ให้ /live, /gallery/xxx ใช้งานได้
+├─ vercel.json                 ← rewrite ให้ /live/xxx, /gallery/xxx ใช้งานได้
 ├─ public/
 │  ├─ models/                  ← โมเดล AI ใบหน้า (~12 MB)
 │  ├─ manifest.json            ← PWA
@@ -24,12 +24,13 @@ client-photo-gallery/
    │  ├─ drive.js              ← Google Drive API (orderBy=createdTime desc)
    │  ├─ faces.js              ← AI ค้นหาใบหน้า (face-api, ทำงานในเบราว์เซอร์)
    │  └─ download.js, util.js   ← ดาวน์โหลดในแอป (ZIP / บันทึกลงอัลบั้ม)
+   ├─ (หลายทีม: ข้อมูลสตูดิโอ/ธีมอยู่ใน Firestore studios/{uid}, โปรเจกต์มี ownerUid)
    ├─ pages/  Admin.jsx (จัดการ), Settings.jsx (ตั้งค่าสตูดิโอ), Gallery.jsx
    └─ components/  ThemePicker, QRModal, Lightbox, Masonry, Contact, ProjectForm, Icon, Toast,
                 DownloadSheet, FaceSearch, FaceIndexModal, Login, AdminGate
 ```
 
-เส้นทาง: `/` และ `/admin` = หน้าจัดการ · `/gallery/PROJECT_ID` = แกลลอรี่ลูกค้า · `/live` = QR กลางหน้างาน
+เส้นทาง: `/` และ `/admin` = หน้าจัดการ · `/gallery/PROJECT_ID` = แกลลอรี่ลูกค้า · `/live/UID` = QR หน้างานของแต่ละทีม (UID ของช่างภาพ แสดงในกล่อง Live Event ที่หน้า Admin)
 
 ## เริ่มใช้งาน
 
@@ -50,44 +51,58 @@ npm run build      # สร้างไฟล์สำหรับ deploy
 
 > โฟลเดอร์ย่อยใน Drive จะกลายเป็นแท็บอัตโนมัติ และรูปเรียง "ใหม่ → เก่า" ตามเวลาอัปโหลด
 
-## 2) ตั้งค่า Firebase (ฐานข้อมูล + ล็อกอินช่างภาพ)
+## 2) ตั้งค่า Firebase (ฐานข้อมูล + บัญชีช่างภาพหลายทีม)
 
-**ใครต้องล็อกอิน:** เฉพาะช่างภาพ/ทีม (หน้า `/` และ `/admin`) ส่วนลูกค้าที่สแกน QR หรือเปิดลิงก์ `/live`, `/gallery/...` **ไม่ต้องล็อกอิน**
+**ระบบหลายทีม (Multi-Tenant):** ช่างภาพแต่ละทีมสมัครสมาชิกเองที่หน้าล็อกอิน (แท็บ “สมัครสมาชิกใหม่”) แล้วเข้า `/admin` ของตัวเองได้ทันที เห็นเฉพาะงานของตัวเอง ตั้งชื่อสตูดิโอ/ช่องทางติดต่อ/ธีมสีของตัวเอง และมีลิงก์ + QR หน้างาน `/live/UID` แยกกัน เปิด Live พร้อมกันได้โดยไม่แย่งกัน ลูกค้าที่เปิด `/gallery/...` หรือ `/live/UID` **ไม่ต้องล็อกอิน** และเห็นชื่อร้าน/ปุ่มติดต่อ/ธีมของทีมเจ้าของงานนั้น
 
 1. https://console.firebase.google.com → Add project
 2. **Build → Firestore Database → Create database** (Production mode)
 3. **Project settings (ไอคอนเฟือง) → Your apps → Web (`</>`)** → Register app → คัดลอก `firebaseConfig` ไปวางใน `src/lib/firebaseConfig.js`
 4. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable**
-5. แท็บ **Users → Add user** สร้างบัญชีช่างภาพ (อีเมล + รหัสผ่าน) ตามจำนวนคนในทีม
-6. แท็บ **Settings → User actions** ปิด **Enable create (sign-up)** เพื่อกันคนอื่นสมัครบัญชีเอง
-7. ใส่อีเมลของทีมใน `src/lib/config.js` ที่ `ADMIN_EMAILS`
-8. แท็บ **Firestore → Rules** วางกฎนี้ (แก้อีเมลให้ตรง) แล้วกด Publish:
+5. **ไม่ต้อง** ปิด sign-up (ระบบนี้ให้ทีมสมัครเอง) แต่เมื่อทุกทีมสมัครครบแล้ว ให้ตั้ง `ALLOW_SIGNUP: false` ใน `src/lib/config.js` แล้ว deploy ใหม่ เพื่อซ่อนแท็บสมัคร และไปปิด **Authentication → Settings → User actions → Enable create (sign-up)** ด้วย เพราะการซ่อนปุ่มอย่างเดียวไม่ได้กันคนยิง API สมัครตรง ๆ
+6. แท็บ **Firestore → Rules** วางกฎนี้แล้วกด Publish:
 
 ```
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isAdmin() {
-      return request.auth != null
-        && request.auth.token.email in ['you@example.com'];
+    function signedIn() {
+      return request.auth != null;
+    }
+    // เป็นเจ้าของโปรเจกต์นี้หรือไม่ (ตรวจจากเอกสารโปรเจกต์)
+    function ownsProject(pid) {
+      return signedIn()
+        && get(/databases/$(database)/documents/projects/$(pid)).data.ownerUid == request.auth.uid;
     }
 
-    // ลูกค้าอ่านได้ (ไม่ต้องล็อกอิน) ช่างภาพเท่านั้นที่เขียนได้
+    // ข้อมูลสตูดิโอ/ธีมรายทีม: ทุกคนอ่านได้ (หน้าลูกค้าดึงไปแสดง) เขียนได้เฉพาะเจ้าของ
+    // ห้ามเก็บข้อมูลส่วนตัว (เช่น อีเมล) ในเอกสารนี้ เพราะอ่านได้สาธารณะ
+    match /studios/{studioId} {
+      allow read: if true;
+      allow write: if signedIn() && request.auth.uid == studioId;
+    }
+
+    // โปรเจกต์: ทุกคนอ่านได้ สร้างได้เมื่อล็อกอินและเป็นเจ้าของ แก้/ลบได้เฉพาะเจ้าของ (โอนเจ้าของไม่ได้)
+    // ตัวนับสถิติอยู่คอลเลกชัน stats แยกต่างหาก ลูกค้าจึงไม่ต้องมีสิทธิ์เขียนโปรเจกต์เลย
     match /projects/{pid} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.studioId == request.auth.uid;
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+
+      // ดัชนีใบหน้า: ทุกคนอ่านได้ (เพื่อให้ลูกค้าค้นหา) เขียนได้เฉพาะเจ้าของโปรเจกต์
       match /faces/{fid} {
         allow read: if true;
-        allow write: if isAdmin();
+        allow write: if ownsProject(pid);
       }
     }
-    match /settings/{sid} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
 
-    // สถิติ: ลูกค้าเพิ่มตัวนับได้ทีละน้อยเท่านั้น ช่างภาพเท่านั้นที่อ่าน/ลบได้
+    // สถิติ: ลูกค้าเพิ่มตัวนับได้ทีละน้อยเท่านั้น เจ้าของโปรเจกต์เท่านั้นที่อ่าน/ลบได้
     match /stats/{pid} {
       function okStats(d, p) {
         return d.keys().hasOnly(['views','visitors','downloads','downloadedPhotos','faceSearches','lastViewAt'])
@@ -97,15 +112,24 @@ service cloud.firestore {
           && d.get('downloadedPhotos', 0) - p.get('downloadedPhotos', 0) <= 1000
           && d.get('faceSearches', 0) - p.get('faceSearches', 0) <= 1;
       }
-      allow read, delete: if isAdmin();
-      allow create: if isAdmin() || okStats(request.resource.data, {});
-      allow update: if isAdmin() || okStats(request.resource.data, resource.data);
+      function projectExists() {
+        return exists(/databases/$(database)/documents/projects/$(pid));
+      }
+      allow read, delete: if ownsProject(pid);
+      allow create: if ownsProject(pid) || (projectExists() && okStats(request.resource.data, {}));
+      allow update: if ownsProject(pid) || (projectExists() && okStats(request.resource.data, resource.data));
     }
   }
 }
 ```
 
-เมื่อใช้กฎนี้ คนที่เปิด DevTools หรือรู้ URL `/admin` จะเข้าหน้าล็อกอิน และแก้/ลบโปรเจกต์ไม่ได้ถ้าไม่มีบัญชีช่างภาพ (ลูกค้าอาจกดเพิ่มตัวเลขสถิติได้ทีละน้อยเท่านั้น)
+สิ่งที่กฎนี้ป้องกันได้: ทีมหนึ่งแก้/ลบ/ตั้ง Live งานของอีกทีมไม่ได้ อ่านสถิติทีมอื่นไม่ได้ และเขียนดัชนีใบหน้าของงานทีมอื่นไม่ได้
+
+ข้อควรรู้เรื่องความปลอดภัย:
+- `projects` อ่านได้สาธารณะ (จำเป็นเพื่อให้ลูกค้าเปิดลิงก์โดยไม่ล็อกอิน) ใครรู้วิธีเรียก Firestore ตรง ๆ จะลิสต์งานของทุกทีมได้ รวมถึงลิงก์โฟลเดอร์ Drive ซึ่งตั้งเป็น “Anyone with the link” อยู่แล้ว ถ้าต้องการความลับกว่านี้ ต้องเปลี่ยนไปใช้รหัสลิงก์สุ่มยาว หรือปิดการแชร์ Drive
+- ดึงโปรเจกต์ของตัวเองด้วย `where('ownerUid' == uid)` โดยเรียงลำดับฝั่งเครื่อง จึง **ไม่ต้องสร้าง index** ใน Firestore
+- **ข้อมูลเก่าจากเวอร์ชันก่อนหน้า (โปรเจกต์ที่ไม่มี `ownerUid`)** จะไม่ขึ้นในหน้า Admin ของใครเลย ถ้ามี ให้เปิด Firestore Console แล้วเพิ่มฟิลด์ `ownerUid` และ `studioId` (ค่าเป็น UID ของทีมเจ้าของ ดูได้ที่ Authentication → Users) ให้แต่ละโปรเจกต์ และย้ายค่าเดิมจาก `settings/studio` ไปเป็นเอกสาร `studios/UID` (หรือกรอกใหม่ที่หน้า /settings)
+- ยังไม่ได้ทดสอบกฎนี้กับ Firebase Emulator หรือโปรเจกต์จริง แนะนำใช้แท็บ **Rules Playground** ใน Firebase Console ทดสอบก่อนเปิดใช้งานจริง
 
 ## 2.1) ปิดแกลลอรี่ / วันหมดอายุ / ห้ามดาวน์โหลด
 
@@ -123,10 +147,10 @@ service cloud.firestore {
 
 ล็อกอินแล้วกดปุ่ม **ตั้งค่าสตูดิโอ** ที่หน้า Admin (หรือเข้า `/settings`) แก้ได้: ชื่อสตูดิโอ, ข้อความใต้ชื่อ, เบอร์โทร, LINE ID, Facebook, Instagram (ใส่เป็นลิงก์เต็มหรือแค่ชื่อเพจ/ชื่อผู้ใช้ก็ได้) มีตัวอย่างให้ดูก่อนบันทึก
 
-- ค่าที่บันทึกเก็บใน Firestore (`settings/studio`) แล้วเปลี่ยนทั้งเว็บทันที: หน้าล็อกอิน หน้า Admin หน้าลูกค้า ส่วนท้ายเว็บ ปุ่มติดต่อ ข้อความยินยอมค้นหาใบหน้า และชื่อแท็บเบราว์เซอร์
+- ค่าที่บันทึกเก็บใน Firestore ที่ `studios/UID` ของทีมคุณเอง (ทีมอื่นแก้ของคุณไม่ได้) และแสดงที่: หน้า Admin หน้าแกลลอรี่ลูกค้าของทีมคุณ ส่วนท้ายเว็บ ปุ่มติดต่อ ข้อความยินยอมค้นหาใบหน้า และชื่อแท็บเบราว์เซอร์
+- ตอนสมัครสมาชิก ระบบสร้าง `studios/UID` ให้อัตโนมัติด้วยชื่อที่กรอกไว้ (ช่องติดต่ออื่นเว้นว่างให้ไปกรอกที่ /settings)
 - ช่องไหนเว้นว่าง ปุ่มติดต่อของช่องนั้นจะไม่แสดง
-- ปุ่ม “คืนค่าเริ่มต้น” จะกลับไปใช้ค่าใน `src/lib/config.js`
-- กฎ Firestore ในข้อ 2 รองรับอยู่แล้ว (`settings` ลูกค้าอ่านได้ ช่างภาพเขียนได้)
+- กฎ Firestore ในข้อ 2 รองรับแล้ว (`studios/UID` ลูกค้าอ่านได้ เขียนได้เฉพาะเจ้าของ)
 - **ข้อจำกัด:** ชื่อใต้ไอคอนแอปที่ติดตั้งลงมือถือมาจากไฟล์ `public/manifest.json` (`name`, `short_name`) เปลี่ยนจากหน้าเว็บไม่ได้ ถ้าเปลี่ยนชื่อสตูดิโอ ให้แก้ไฟล์นี้แล้ว deploy ใหม่ และติดตั้งแอปใหม่บนมือถือ (บน iPhone ชื่อจะใช้ตามชื่อสตูดิโอ ณ ตอนกดเพิ่มลงหน้าจอโฮม)
 
 ## 3) Deploy ขึ้น Vercel (ฟรี)
@@ -138,8 +162,9 @@ service cloud.firestore {
 ## 4) วิธีใช้งานหน้างาน
 
 1. เปิด `/admin` → สร้างโปรเจกต์ → วางลิงก์โฟลเดอร์ Drive
-2. กด **QR หน้างานหลัก** → ดาวน์โหลด PNG ไปพิมพ์ป้ายตั้งโต๊ะ **ครั้งเดียวใช้ได้ตลอด**
-3. วันงานจริง เปิดสวิตช์ **Live** ที่โปรเจกต์ของงานนั้น (เปิดได้ทีละ 1 งาน) แขกสแกน QR จะเห็นรูปของงานนี้ทันที
+2. กด **QR หน้างานของทีม** → ดาวน์โหลด PNG ไปพิมพ์ป้ายตั้งโต๊ะ **ครั้งเดียวใช้ได้ตลอด** (ลิงก์เป็น `/live/UID` ของทีมคุณ ทีมอื่นมี QR ของตัวเอง)
+3. วันงานจริง เปิดสวิตช์ **Live** ที่โปรเจกต์ของงานนั้น (แต่ละทีมเปิดได้ทีละ 1 งาน และไม่กระทบงาน Live ของทีมอื่น) แขกสแกน QR จะเห็นรูปของงานนี้ทันที
+   - QR `/live` แบบเก่า (ไม่มี UID) ใช้ไม่ได้แล้ว ต้องพิมพ์ QR ใหม่
 4. อัปโหลดรูปใหม่เข้าโฟลเดอร์ Drive → ลูกค้ากด **รีเฟรชรูปภาพใหม่** รูปใหม่จะอยู่บนสุด (รูปที่อัปโหลดใน 30 นาทีล่าสุดมีป้าย “ใหม่”)
 5. หลังงาน ส่งลิงก์ `/gallery/…` หรือ QR เฉพาะงานให้ลูกค้า
 
@@ -147,7 +172,7 @@ service cloud.firestore {
 
 - กดไอคอนจานสี (มุมขวาบน) เลือกธีมสำเร็จรูป 6 แบบ หรือเลือกสีเน้นเอง
 - ฝั่งลูกค้า: สีที่เลือกจะจำไว้ในเครื่องของลูกค้าเอง
-- ฝั่ง Admin: กด **ตั้งเป็นธีมเริ่มต้นของลูกค้า** เพื่อให้ทุกคนที่ยังไม่เคยเลือกสีเอง เห็นธีมนี้
+- ฝั่ง Admin: กด **ตั้งเป็นธีมเริ่มต้นของลูกค้า** เพื่อให้ลูกค้าของทีมคุณที่ยังไม่เคยเลือกสีเอง เห็นธีมนี้ (เก็บที่ `studios/UID` แยกตามทีม)
 - เพิ่ม/แก้ธีมได้ในไฟล์ `src/lib/theme.js` (อาร์เรย์ `THEMES`) และตั้งธีมเริ่มต้นที่ `DEFAULT_THEME` ใน `config.js`
 - สี QR Code คงที่ดำ/ขาวเพื่อให้สแกนติดง่าย
 
@@ -167,6 +192,17 @@ service cloud.firestore {
 - ในหน้าดูรูปเต็มจอมีปุ่มดาวน์โหลดต้นฉบับ และปุ่มบันทึกลงอัลบั้มต่อรูป
 - ถ้าโหลดไม่ได้ ให้ตรวจ: โฟลเดอร์แชร์เป็น Anyone with the link, API Key ถูกต้อง และไม่ได้ Restrict จนใช้กับโดเมนนี้ไม่ได้
 
+## 7.1) ส่งรูป/ลิงก์เข้า LINE
+
+ทำได้โดยไม่ต้องมีเซิร์ฟเวอร์:
+- **ลูกค้าส่งรูปเข้า LINE:** ในหน้าดาวน์โหลดเลือก “ส่งเข้า LINE / อัลบั้ม” แล้วกด “ส่งต่อ / บันทึก” จะมีหน้าต่างแชร์ของมือถือเด้งขึ้นมา เลือก LINE (แชทหรือ Keep) ได้เลย ใช้ได้บน iPhone (Safari) และ Android (Chrome) รุ่นที่รองรับ Web Share แบบไฟล์ ถ้าเบราว์เซอร์ไม่รองรับจะแจ้งให้ใช้ ZIP
+- **แชร์ลิงก์แกลลอรี่เข้า LINE:** ปุ่มในหน้าดาวน์โหลด (ใช้ `line.me/R/share` ส่งได้เฉพาะข้อความ/ลิงก์)
+- **ช่างภาพส่งลิงก์ให้ลูกค้า:** ปุ่ม “ส่งทาง LINE” ในรายการโปรเจกต์ใน Admin พร้อมข้อความสำเร็จรูป
+- **เปิดในแอป LINE:** ถ้าลูกค้าเปิดลิงก์ในเบราว์เซอร์ของ LINE การดาวน์โหลดอาจไม่ทำงาน จะมีแถบให้กด “เปิดใน Safari/Chrome” (ลิงก์ที่ส่งจาก Admin ใส่ `openExternalBrowser=1` ให้แล้ว)
+
+ที่ทำไม่ได้ในเวอร์ชันนี้: ให้ระบบ **ผลักไฟล์รูปเข้าแชท LINE ของลูกค้าอัตโนมัติ** ต้องมีเซิร์ฟเวอร์ (เช่น Vercel Function), LINE Official Account + Messaging API และต้องรู้ LINE userId ของลูกค้า ส่วน LINE Notify ปิดบริการไปแล้วเมื่อ มี.ค. 2025
+ยังไม่ได้ทดสอบกับแอป LINE จริง ควรลองบนมือถือก่อนใช้งานจริง
+
 ## 8) ค้นหาใบหน้าของตัวเองด้วย AI
 
 ปุ่ม **ค้นหารูปของฉันด้วย AI** (ใต้ชื่องาน) ลูกค้าถ่ายเซลฟี่หรือเลือกรูปหน้าตัวเอง 1-3 รูป ระบบจะสร้างแท็บ **รูปของฉัน** ขึ้นมา
@@ -185,7 +221,7 @@ service cloud.firestore {
 
 ## ข้อควรรู้
 
-- ช่างภาพล็อกอินด้วยอีเมล/รหัสผ่าน (Firebase Auth) ลูกค้าไม่ต้องล็อกอิน ถ้าเปลี่ยนทีมงาน ให้แก้ทั้ง `ADMIN_EMAILS` ใน config.js และรายชื่อในกฎ Firestore
+- ช่างภาพสมัคร/ล็อกอินด้วยอีเมล/รหัสผ่าน (Firebase Auth) ลูกค้าไม่ต้องล็อกอิน เมื่อเปิดสมัครอิสระ ใครก็สมัครแล้วใช้โควตา Firestore ของโปรเจกต์คุณได้ ให้ปิดสมัครเมื่อทีมครบ (ดูข้อ 2)
 - Google Drive API Key ฟรี มีโควตาต่อวัน ตั้ง Restrict ที่ข้อ 1 เพื่อกันคนอื่นนำคีย์ไปใช้
 - ดาวน์โหลดหลายร้อยรูปพร้อมกันบนมือถืออาจกินหน่วยความจำ แนะนำโหลดทีละหมวด หรือใช้โหมด “บันทึกลงอัลบั้ม”
 - บน Android การติดตั้ง PWA จะเปิดที่หน้าแรก (`/` = Admin) ส่วน iPhone จะเปิดหน้าที่กด Add to Home Screen

@@ -8,10 +8,11 @@ import QRModal from '../components/QRModal'
 import ThemePicker from '../components/ThemePicker'
 import Toast from '../components/Toast'
 import {
-  clearLiveProject, createProject, deleteProject, saveGlobalTheme,
+  clearLiveProject, createProject, deleteProject, saveStudioTheme,
   setLiveProject, subscribeProjects, subscribeStats, updateProject,
 } from '../lib/db'
 import { firebaseConfig } from '../lib/firebaseConfig'
+import { lineShareUrl } from '../lib/line'
 import { useStudio } from '../lib/StudioContext'
 import { serializeTheme, useTheme } from '../lib/ThemeContext'
 import { copyText, formatThaiDate, galleryStatus, todayStr } from '../lib/util'
@@ -27,27 +28,6 @@ function Badge({ children, tone = 'muted' }) {
   const cls =
     tone === 'warn' ? 'bg-red-50 text-red-600' : tone === 'accent' ? 'bg-accent/15 text-ink' : 'bg-line text-muted'
   return <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${cls}`}>{children}</span>
-}
-
-function Switch({ on, label, onClick }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={onClick}
-      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-        on ? 'bg-accent' : 'bg-line'
-      }`}
-    >
-      <span
-        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-          on ? 'translate-x-4' : 'translate-x-1'
-        }`}
-      />
-    </button>
-  )
 }
 
 /** หน้าจัดการของช่างภาพ (ต้องล็อกอิน) หน้าลูกค้า (/live, /gallery/...) ไม่ผ่านด่านนี้ */
@@ -68,21 +48,24 @@ function AdminPanel({ user, onLogout }) {
   const [toast, setToast] = useState('')
   const configured = !firebaseConfig.projectId.startsWith('YOUR_')
   const origin = window.location.origin
-  const liveUrl = `${origin}/live`
+  const liveUrl = `${origin}/live/${user.uid}`
   const live = projects.find((p) => p.isLive)
 
   useEffect(() => {
     if (!configured) return setLoading(false)
     return subscribeProjects(
+      user.uid,
       (p) => { setProjects(p); setLoading(false) },
       (e) => { setError(e.message); setLoading(false) },
     )
-  }, [configured])
+  }, [configured, user.uid])
 
+  // สถิติเฉพาะโปรเจกต์ของเรา
+  const idsKey = projects.map((p) => p.id).join(',')
   useEffect(() => {
-    if (!configured) return
-    return subscribeStats(setStats, () => {})
-  }, [configured])
+    if (!configured || loading) return
+    return subscribeStats(idsKey ? idsKey.split(',') : [], setStats)
+  }, [configured, loading, idsKey])
 
   const flash = (m) => {
     setToast(m)
@@ -105,7 +88,7 @@ function AdminPanel({ user, onLogout }) {
         <div className="flex flex-wrap items-center justify-end gap-2">
           <ThemePicker
             onSaveGlobal={() =>
-              run(() => saveGlobalTheme(serializeTheme(theme)), 'บันทึกธีมเริ่มต้นของลูกค้าแล้ว')
+              run(() => saveStudioTheme(user.uid, serializeTheme(theme)), 'บันทึกธีมเริ่มต้นของลูกค้าทีมคุณแล้ว')
             }
           />
           <Link to="/settings" className="btn btn-ghost !h-10 !px-4">ตั้งค่าสตูดิโอ</Link>
@@ -141,17 +124,17 @@ function AdminPanel({ user, onLogout }) {
         </div>
         <p className="mb-3 break-all rounded-lg bg-bg px-3 py-2 text-xs text-muted">{liveUrl}</p>
         <div className="flex flex-wrap gap-2">
-          <button className="btn btn-primary" onClick={() => setQr({ title: 'QR Code หน้างานหลัก', subtitle: 'พิมพ์ใส่ป้ายตั้งโต๊ะ ใช้ได้ทุกงาน', url: liveUrl, filename: 'live-event-qr' })}>
-            <Icon name="qr" size={16} /> QR หน้างานหลัก
+          <button className="btn btn-primary" onClick={() => setQr({ title: `QR Code หน้างาน ${studio.name}`, subtitle: 'พิมพ์ใส่ป้ายตั้งโต๊ะ ใช้ได้ทุกงานของทีมคุณ', url: liveUrl, filename: 'live-event-qr' })}>
+            <Icon name="qr" size={16} /> QR หน้างานของทีม
           </button>
           <button className="btn btn-ghost" onClick={async () => flash((await copyText(liveUrl)) ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกไม่สำเร็จ')}>
             <Icon name="copy" size={16} /> คัดลอกลิงก์
           </button>
-          <Link to="/live" target="_blank" className="btn btn-ghost">
+          <Link to={`/live/${user.uid}`} target="_blank" className="btn btn-ghost">
             <Icon name="eye" size={16} /> เปิดดู
           </Link>
           {live && (
-            <button className="btn btn-ghost" onClick={() => run(clearLiveProject, 'ปิด Live Event แล้ว')}>
+            <button className="btn btn-ghost" onClick={() => run(() => clearLiveProject(user.uid), 'ปิด Live Event แล้ว')}>
               <Icon name="x" size={16} /> ปิด Live
             </button>
           )}
@@ -198,7 +181,7 @@ function AdminPanel({ user, onLogout }) {
                 <Switch
                   on={!!p.isLive}
                   label="ตั้งเป็นงานปัจจุบันหน้างาน"
-                  onClick={() => run(() => (p.isLive ? clearLiveProject() : setLiveProject(p.id)), p.isLive ? 'ปิด Live Event แล้ว' : `ตั้ง “${p.title}” เป็นงานปัจจุบันแล้ว`)}
+                  onClick={() => run(() => (p.isLive ? clearLiveProject(user.uid) : setLiveProject(p.id, user.uid)), p.isLive ? 'ปิด Live Event แล้ว' : `ตั้ง “${p.title}” เป็นงานปัจจุบันแล้ว`)}
                 />
                 {p.isLive ? 'LIVE' : 'Live'}
               </label>
@@ -209,6 +192,14 @@ function AdminPanel({ user, onLogout }) {
               <button className="btn btn-ghost !px-3 !py-1.5 text-xs" onClick={async () => flash((await copyText(galleryUrl(p))) ? 'คัดลอกลิงก์ส่งลูกค้าแล้ว' : 'คัดลอกไม่สำเร็จ')}>
                 <Icon name="link" size={14} /> คัดลอกลิงก์
               </button>
+              <a
+                className="btn btn-ghost !px-3 !py-1.5 text-xs"
+                href={lineShareUrl(`สวัสดีครับ รูปจากงาน “${p.title}” ดูและดาวน์โหลดได้ที่ลิงก์นี้ครับ\n${galleryUrl(p)}?openExternalBrowser=1\n— ${studio.name}`)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Icon name="chat" size={14} /> ส่งทาง LINE
+              </a>
               <button className="btn btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setQr({ title: p.title, subtitle: 'QR Code เฉพาะงานนี้', url: galleryUrl(p), filename: `qr-${p.id}` })}>
                 <Icon name="qr" size={14} /> QR
               </button>
@@ -228,7 +219,7 @@ function AdminPanel({ user, onLogout }) {
                 className="btn btn-danger !px-3 !py-1.5 text-xs"
                 onClick={() => {
                   if (window.confirm(`ลบโปรเจกต์ “${p.title}” ?\n(ไม่ลบรูปใน Google Drive)`)) {
-                    run(async () => { if (p.isLive) await clearLiveProject(); await deleteProject(p.id) }, 'ลบโปรเจกต์แล้ว')
+                    run(() => deleteProject(p.id), 'ลบโปรเจกต์แล้ว')
                   }
                 }}
               >
@@ -245,7 +236,7 @@ function AdminPanel({ user, onLogout }) {
           onClose={() => setForm(null)}
           onSubmit={async (data) => {
             if (form.id) await updateProject(form.id, data)
-            else await createProject(data)
+            else await createProject(data, user.uid)
             setForm(null)
             flash(form.id ? 'บันทึกการแก้ไขแล้ว' : 'สร้างโปรเจกต์แล้ว')
           }}

@@ -11,11 +11,12 @@ import Toast from '../components/Toast'
 import { CONFIG } from '../lib/config'
 import { useAdmin } from '../lib/auth'
 import {
-  getLiveProject, getProject, loadGlobalTheme, trackDownload, trackFaceSearch, trackView,
+  getLiveProject, getProject, trackDownload, trackFaceSearch, trackView,
 } from '../lib/db'
 import { extractFolderId, loadGallery, thumbUrl } from '../lib/drive'
 import { canShareFiles, downloadOne, shareOne } from '../lib/download'
-import { useStudio } from '../lib/StudioContext'
+import { useStudio, useStudioOwner } from '../lib/StudioContext'
+import { externalUrl, isLineBrowser } from '../lib/line'
 import { hasLocalTheme, useTheme } from '../lib/ThemeContext'
 import { copyText, formatThaiDate, galleryStatus, isRecent } from '../lib/util'
 
@@ -27,12 +28,15 @@ const LEVELS = [
 ]
 
 export default function Gallery({ mode }) {
-  const { id } = useParams()
+  const { id, uid } = useParams()
   const { applySerialized } = useTheme()
-  const { isAdmin } = useAdmin() // ลูกค้าไม่ต้องล็อกอิน ค่านี้จะเป็น false
+  const { user } = useAdmin() // ลูกค้าไม่ต้องล็อกอิน user จะเป็น null
   const { studio } = useStudio()
   const [force, setForce] = useState(false) // ช่างภาพขอดูแกลลอรี่ที่ปิดอยู่
   const [project, setProject] = useState(null)
+  // เป็นเจ้าของงานนี้เท่านั้นถึงเป็นโหมดช่างภาพ (ไม่นับ/ดูงานปิดได้) ช่างภาพทีมอื่นเห็นเหมือนลูกค้า
+  const isAdmin = !!user && !!project && project.ownerUid === user.uid
+  useStudioOwner(project?.ownerUid || (mode === 'live' ? uid : null))
   const [data, setData] = useState(null)
   const [status, setStatus] = useState('loading') // loading | ready | error | notfound
   const [error, setError] = useState('')
@@ -48,23 +52,27 @@ export default function Gallery({ mode }) {
   const [level, setLevel] = useState('normal')
   const th = LEVELS.find((l) => l.id === level).th
   const shareOk = useMemo(() => canShareFiles(), [])
+  const inLine = useMemo(() => isLineBrowser(), [])
+  const [lineHidden, setLineHidden] = useState(false)
 
   const flash = useCallback((m) => {
     setToast(m)
     setTimeout(() => setToast(''), 2400)
   }, [])
 
-  // ใช้ธีมที่ช่างภาพตั้งไว้ (ถ้าลูกค้ายังไม่ได้เลือกสีเอง)
+  // ใช้ธีมที่ทีมเจ้าของงานตั้งไว้ (studios/{ownerUid}.theme) ถ้าลูกค้ายังไม่ได้เลือกสีเอง
+  const themeKey = JSON.stringify(studio.theme || null)
   useEffect(() => {
-    if (hasLocalTheme()) return
-    loadGlobalTheme().then((g) => g && applySerialized(g)).catch(() => {})
-  }, [applySerialized])
+    if (hasLocalTheme() || !studio.theme) return
+    applySerialized(studio.theme)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themeKey, applySerialized])
 
   const load = useCallback(
     async (isRefresh = false) => {
       isRefresh ? setRefreshing(true) : setStatus('loading')
       try {
-        const p = mode === 'live' ? await getLiveProject() : await getProject(id)
+        const p = mode === 'live' ? await getLiveProject(uid) : await getProject(id)
         if (!p) {
           setProject(null)
           setData(null)
@@ -94,7 +102,7 @@ export default function Gallery({ mode }) {
         setRefreshing(false)
       }
     },
-    [mode, id, flash, force],
+    [mode, id, uid, flash, force],
   )
 
   const canDownload = project?.allowDownload !== false
@@ -255,6 +263,19 @@ export default function Gallery({ mode }) {
     <Shell>
       <Toast message={toast} />
       <ThemePicker className="absolute right-4 top-4 z-30" />
+
+      {inLine && canDownload && !lineHidden && (
+        <div className="flex items-center justify-center gap-3 bg-accent px-4 py-2.5 text-center text-xs text-accent-ink">
+          <span>เปิดอยู่ในเบราว์เซอร์ของ LINE การดาวน์โหลดอาจไม่ทำงาน</span>
+          <button
+            className="shrink-0 rounded-full bg-white/25 px-3 py-1 font-medium"
+            onClick={() => { window.location.href = externalUrl(window.location.href) }}
+          >
+            เปิดใน Safari/Chrome
+          </button>
+          <button className="shrink-0 opacity-70" onClick={() => setLineHidden(true)} aria-label="ปิด">✕</button>
+        </div>
+      )}
 
       {isAdmin && galleryStatus(project) !== 'open' && (
         <p className="bg-accent px-4 py-2 text-center text-xs text-accent-ink">
@@ -418,6 +439,7 @@ export default function Gallery({ mode }) {
       {sheet && canDownload && (
         <DownloadSheet
           onTrack={track}
+          shareUrl={`${window.location.origin}/gallery/${project.id}`}
           options={downloadOptions}
           initialChoice={sheet.choice}
           projectName={project.title}

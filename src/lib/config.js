@@ -6,11 +6,13 @@ export const CONFIG = {
   // Google Drive API Key (ดูวิธีสร้างใน README.md)
   GOOGLE_API_KEY: 'AIzaSyBso7RyCFO_3iGuSxqchuokok19llm0vtQ',
 
-  // อีเมลของช่างภาพ/ทีมที่เข้าหน้า Admin ได้ (ต้องตรงกับที่ใส่ในกฎ Firestore ด้วย ดู README ข้อ 2)
-  // หน้าลูกค้า (/live, /gallery/...) ไม่ต้องล็อกอิน
-  ADMIN_EMAILS: ['mindhguna@gmail.com'],
+  // ชื่อแอป (แสดงที่หน้าล็อกอินและแท็บเบราว์เซอร์ตอนยังไม่รู้ว่าเป็นของทีมไหน)
+  APP_NAME: 'Client Photo Gallery',
 
-  // ข้อมูลสตูดิโอ (แสดงใน Footer และปุ่มลอยมุมขวาล่าง)
+  // เปิดให้สมัครสมาชิกใหม่ในหน้าล็อกอินหรือไม่ (ทีมสมัครครบแล้วตั้งเป็น false เพื่อกันคนนอนสมัคร)
+  ALLOW_SIGNUP: true,
+
+  // ข้อมูลสตูดิโอสำรอง ใช้เมื่อยังไม่มีข้อมูลใน Firestore (ปกติแต่ละทีมตั้งเองที่ /settings)
   STUDIO: {
     name: 'Your Studio Name',
     tagline: 'Wedding · Ordination · Events',

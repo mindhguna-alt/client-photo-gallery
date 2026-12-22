@@ -12,7 +12,8 @@ const links = (S) =>
   ].filter(Boolean)
 
 export function Footer() {
-  const { studio: S } = useStudio()
+  const { studio: S, ready } = useStudio()
+  if (!ready) return null // รอข้อมูลสตูดิโอของเจ้าของงาน ไม่ให้เห็นค่าเริ่มต้นกระพริบ
   return (
     <footer className="mt-16 border-t border-line px-6 pb-28 pt-10 text-center">
       <p className="font-serif text-2xl font-semibold">{S.name}</p>
@@ -38,10 +39,10 @@ export function Footer() {
 
 /** ปุ่มลอยมุมขวาล่าง กดแล้วแสดงช่องทางติดต่อ */
 export function ContactFab({ raised = false }) {
-  const { studio: S } = useStudio()
+  const { studio: S, ready } = useStudio()
   const [open, setOpen] = useState(false)
   const list = links(S)
-  if (!list.length) return null
+  if (!ready || !list.length) return null
   return (
     <div
       className={`fixed right-4 z-40 flex flex-col items-end gap-2 transition-all ${

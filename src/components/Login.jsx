@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { authErrorMessage, login, resetPassword } from '../lib/auth'
-import { useStudio } from '../lib/StudioContext'
+import { authErrorMessage, login, resetPassword, signUp } from '../lib/auth'
+import { CONFIG } from '../lib/config'
 import { firebaseConfig } from '../lib/firebaseConfig'
 import { useInstall } from '../lib/install'
 import Icon from './Icon'
@@ -53,7 +53,11 @@ function InstallApp() {
 }
 
 export default function Login() {
-  const { studio } = useStudio()
+  const canSignUp = CONFIG.ALLOW_SIGNUP !== false
+  const [mode, setMode] = useState('login') // login | signup
+  const isSignUp = mode === 'signup'
+  const [studioName, setStudioName] = useState('')
+  const [password2, setPassword2] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
@@ -67,9 +71,14 @@ export default function Login() {
     setError('')
     setInfo('')
     if (!email.trim() || !password) return setError('กรุณากรอกอีเมลและรหัสผ่าน')
+    if (isSignUp) {
+      if (password.length < 6) return setError('รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร')
+      if (password !== password2) return setError('รหัสผ่านสองช่องไม่ตรงกัน')
+    }
     setBusy(true)
     try {
-      await login(email, password)
+      if (isSignUp) await signUp(email, password, studioName)
+      else await login(email, password)
     } catch (ex) {
       setError(authErrorMessage(ex))
       setBusy(false)
@@ -92,9 +101,26 @@ export default function Login() {
     <div className="flex min-h-screen items-center justify-center px-4 py-10">
       <form onSubmit={submit} className="card fade-up w-full max-w-sm p-7">
         <p className="text-center text-[11px] tracking-[0.3em] text-muted">PHOTOGRAPHER</p>
-        <h1 className="mt-1 text-center font-serif text-3xl font-semibold leading-tight">{studio.name}</h1>
+        <h1 className="mt-1 text-center font-serif text-3xl font-semibold leading-tight">{CONFIG.APP_NAME}</h1>
         <div className="mx-auto my-4 h-px w-10 bg-accent" />
-        <p className="mb-5 text-center text-sm text-muted">เข้าสู่ระบบจัดการแกลลอรี่</p>
+        {canSignUp ? (
+          <div className="mb-5 grid grid-cols-2 gap-1 rounded-full bg-bg p-1 text-sm" role="tablist">
+            {[['login', 'เข้าสู่ระบบ'], ['signup', 'สมัครสมาชิกใหม่']].map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={mode === m}
+                onClick={() => { setMode(m); setError(''); setInfo('') }}
+                className={`rounded-full py-2 transition ${mode === m ? 'bg-accent font-medium text-accent-ink' : 'text-muted'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="mb-5 text-center text-sm text-muted">เข้าสู่ระบบจัดการแกลลอรี่</p>
+        )}
 
         {!configured && (
           <p className="mb-4 rounded-lg bg-accent/15 px-3 py-2 text-xs">
@@ -103,6 +129,12 @@ export default function Login() {
         )}
 
         <div className="space-y-3">
+          {isSignUp && (
+            <div>
+              <label htmlFor="signup-studio" className="label">ชื่อสตูดิโอ / ชื่อทีม</label>
+              <input id="signup-studio" className="input" placeholder="เช่น Moon Studio" value={studioName} onChange={(e) => setStudioName(e.target.value)} />
+            </div>
+          )}
           <div>
             <label htmlFor="login-email" className="label">อีเมล</label>
             <input id="login-email" type="email" autoComplete="username" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -113,7 +145,7 @@ export default function Login() {
               <input
                 id="login-password"
                 type={show ? 'text' : 'password'}
-                autoComplete="current-password"
+                autoComplete={isSignUp ? 'new-password' : 'current-password'}
                 className="input pr-16"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -123,19 +155,27 @@ export default function Login() {
               </button>
             </div>
           </div>
+          {isSignUp && (
+            <div>
+              <label htmlFor="signup-password2" className="label">ยืนยันรหัสผ่าน</label>
+              <input id="signup-password2" type={show ? 'text' : 'password'} autoComplete="new-password" className="input" value={password2} onChange={(e) => setPassword2(e.target.value)} />
+            </div>
+          )}
         </div>
 
         {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
         {info && <p className="mt-3 rounded-lg bg-accent/15 px-3 py-2 text-sm">{info}</p>}
 
         <button type="submit" disabled={busy} className="btn btn-primary mt-5 w-full !py-3">
-          {busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}
+          {busy ? (isSignUp ? 'กำลังสมัคร…' : 'กำลังเข้าสู่ระบบ…') : isSignUp ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ'}
         </button>
-        <button type="button" onClick={forgot} className="mt-3 block w-full text-center text-xs text-muted underline underline-offset-2">
-          ลืมรหัสผ่าน
-        </button>
+        {!isSignUp && (
+          <button type="button" onClick={forgot} className="mt-3 block w-full text-center text-xs text-muted underline underline-offset-2">
+            ลืมรหัสผ่าน
+          </button>
+        )}
         <InstallApp />
-        <p className="mt-5 text-center text-[11px] text-muted">ลูกค้าไม่ต้องล็อกอิน เปิดลิงก์แกลลอรี่หรือสแกน QR ได้ทันที</p>
+        <p className="mt-5 text-center text-[11px] text-muted">แต่ละทีมมีบัญชีและงานแยกกัน ลูกค้าไม่ต้องล็อกอิน เปิดลิงก์แกลลอรี่หรือสแกน QR ได้ทันที</p>
       </form>
     </div>
   )

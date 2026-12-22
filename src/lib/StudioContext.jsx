@@ -1,50 +1,82 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { CONFIG } from './config'
 import { loadStudio } from './db'
 
-// ข้อมูลสตูดิโอ: ค่าเริ่มต้นจาก config.js แล้วถูกทับด้วยค่าที่ช่างภาพตั้งในหน้า /settings (เก็บใน Firestore)
-// เก็บสำเนาไว้ในเครื่องด้วย เพื่อให้หน้าเว็บขึ้นชื่อถูกต้องทันทีไม่กระพริบ
-const KEY = 'studio-v1'
+// ข้อมูลสตูดิโอแยกตามทีม (studios/{uid})
+//  - หน้า Admin/Settings: ใช้ของช่างภาพที่ล็อกอิน
+//  - หน้าลูกค้า: ใช้ของเจ้าของงาน (project.ownerUid)
+// หน้าเรียกใช้ useStudioOwner(uid) เพื่อบอกว่าตอนนี้ต้องแสดงสตูดิโอของใคร
+// เก็บสำเนาไว้ในเครื่อง "แยกตาม uid" เพื่อให้ชื่อขึ้นทันทีไม่กระพริบ และไม่ปนกันระหว่างทีม
+const key = (uid) => `studio-v2-${uid}`
 const Ctx = createContext(null)
 export const useStudio = () => useContext(Ctx)
 
-const readCache = () => {
-  try { return JSON.parse(localStorage.getItem(KEY)) } catch { return null }
+const readCache = (uid) => {
+  try { return JSON.parse(localStorage.getItem(key(uid))) } catch { return null }
 }
-const writeCache = (s) => {
-  try { s ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY) } catch {}
+const writeCache = (uid, s) => {
+  try { localStorage.setItem(key(uid), JSON.stringify(s)) } catch {}
+}
+
+export function useStudioOwner(uid) {
+  const { setOwner } = useStudio()
+  useLayoutEffect(() => {
+    setOwner(uid || null)
+  }, [uid, setOwner])
 }
 
 export function StudioProvider({ children }) {
-  const [remote, setRemote] = useState(readCache)
+  const [st, setSt] = useState({ uid: null, data: null, fetched: false })
 
-  useEffect(() => {
-    let off = false
-    loadStudio()
-      .then((s) => {
-        if (off) return
-        setRemote(s)
-        writeCache(s)
-      })
-      .catch(() => {})
-    return () => { off = true }
+  const setOwner = useCallback((uid) => {
+    setSt((s) => (s.uid === uid ? s : { uid, data: uid ? readCache(uid) : null, fetched: false }))
   }, [])
 
-  const studio = useMemo(() => ({ ...CONFIG.STUDIO, ...(remote || {}) }), [remote])
+  useEffect(() => {
+    const uid = st.uid
+    if (!uid) return
+    let off = false
+    loadStudio(uid)
+      .then((d) => {
+        if (off) return
+        setSt((s) => (s.uid === uid ? { ...s, data: d, fetched: true } : s))
+        if (d) writeCache(uid, d)
+      })
+      .catch(() => {
+        if (!off) setSt((s) => (s.uid === uid ? { ...s, fetched: true } : s))
+      })
+    return () => { off = true }
+  }, [st.uid])
+
+  const studio = useMemo(() => ({ ...CONFIG.STUDIO, ...(st.data || {}) }), [st.data])
+  const title = st.uid ? studio.name : CONFIG.APP_NAME
 
   useEffect(() => {
-    document.title = studio.name || 'Photo Gallery'
+    document.title = title || CONFIG.APP_NAME
     document
       .querySelector('meta[name="apple-mobile-web-app-title"]')
-      ?.setAttribute('content', (studio.name || 'Gallery').slice(0, 30))
-  }, [studio.name])
+      ?.setAttribute('content', (title || 'Gallery').slice(0, 30))
+  }, [title])
 
-  /** เรียกหลังบันทึก/รีเซ็ตในหน้า Settings เพื่ออัปเดตทั้งเว็บทันที */
-  const setStudio = useCallback((s) => {
-    setRemote(s)
-    writeCache(s)
+  /** เรียกหลังบันทึกในหน้า Settings / หลังสร้างสตูดิโอ เพื่ออัปเดตทั้งเว็บทันที */
+  const setStudio = useCallback((patch) => {
+    setSt((s) => {
+      const data = { ...(s.data || {}), ...patch }
+      if (s.uid) writeCache(s.uid, data)
+      return { ...s, data, fetched: true }
+    })
   }, [])
 
-  const value = useMemo(() => ({ studio, setStudio, defaults: CONFIG.STUDIO }), [studio, setStudio])
+  const value = useMemo(
+    () => ({
+      studio,
+      setStudio,
+      setOwner,
+      ownerUid: st.uid,
+      fresh: st.fetched, // โหลดจาก Firestore แล้ว (ใช้ก่อนแสดงฟอร์มตั้งค่า)
+      ready: !st.uid || st.fetched || !!st.data, // พอแสดงชื่อ/ช่องทางติดต่อได้แล้ว ไม่ต้องเห็นค่าเริ่มต้นกระพริบ
+    }),
+    [studio, setStudio, setOwner, st],
+  )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

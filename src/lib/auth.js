@@ -1,15 +1,10 @@
 import { useEffect, useState } from 'react'
 import {
-  onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut,
+  createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail,
+  signInWithEmailAndPassword, signOut,
 } from 'firebase/auth'
-import { CONFIG } from './config'
+import { ensureStudio, setPendingStudioName } from './db'
 import { auth } from './firebaseConfig'
-
-/** ตรวจรายชื่ออีเมลฝั่งหน้าเว็บ (เพื่อประสบการณ์ใช้งาน) ส่วนการป้องกันจริงอยู่ที่กฎ Firestore */
-export function isAllowedEmail(email) {
-  const list = (CONFIG.ADMIN_EMAILS || []).map((x) => x.toLowerCase())
-  return !list.length || list.includes((email || '').toLowerCase())
-}
 
 /** สถานะล็อกอินของช่างภาพ ใช้ได้ทั้งหน้า Admin และหน้าลูกค้า (ลูกค้าจะเป็น user = null) */
 export function useAdmin() {
@@ -26,12 +21,19 @@ export function useAdmin() {
   return {
     user: state.user,
     loading: state.loading,
-    isAdmin: !!state.user && isAllowedEmail(state.user.email),
+    isAdmin: !!state.user, // ใครล็อกอินได้ก็เข้า /admin ของตัวเอง (เห็นเฉพาะงานของตัวเองตามกฎ Firestore)
     logout: () => signOut(auth),
   }
 }
 
 export const login = (email, password) => signInWithEmailAndPassword(auth, email.trim(), password)
+/** สมัครสมาชิกใหม่ แล้วสร้าง studios/{uid} ให้อัตโนมัติ */
+export async function signUp(email, password, studioName) {
+  setPendingStudioName(studioName)
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password)
+  await ensureStudio(cred.user.uid).catch(() => {}) // ถ้าพลาด AdminGate จะสร้างซ้ำให้ตอนเข้าหน้า Admin
+  return cred
+}
 export const resetPassword = (email) => sendPasswordResetEmail(auth, email.trim())
 
 export function authErrorMessage(e) {
@@ -41,6 +43,10 @@ export function authErrorMessage(e) {
     case 'auth/user-not-found':
     case 'auth/invalid-email':
       return 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
+    case 'auth/email-already-in-use':
+      return 'อีเมลนี้สมัครไว้แล้ว ลองเข้าสู่ระบบแทน'
+    case 'auth/weak-password':
+      return 'รหัสผ่านสั้นเกินไป ต้องมีอย่างน้อย 6 ตัวอักษร'
     case 'auth/too-many-requests':
       return 'ลองผิดหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่'
     case 'auth/network-request-failed':

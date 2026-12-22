@@ -26,5 +26,5 @@ export const CONFIG = {
   DEFAULT_THEME: 'champagne',
 
   // ค้างรีเฟรชอัตโนมัติหน้าแกลลอรี่ทุกกี่วินาที (0 = ปิด)
-  AUTO_REFRESH_SECONDS: 0,
+  AUTO_REFRESH_SECONDS: 15,
 }

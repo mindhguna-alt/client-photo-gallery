@@ -106,6 +106,8 @@ export async function setLiveProject(id, uid) {
     if (!!d.data().isLive !== want) batch.update(d.ref, { isLive: want })
   })
   await batch.commit()
+  // จำงาน Live ล่าสุดไว้ ปิด Live แล้วลิงก์/QR เดิมยังเปิดงานนี้ได้
+  if (id) await setDoc(doc(db, STUDIOS, uid), { lastLiveId: id }, { merge: true })
 }
 
 export async function clearLiveProject(uid) {
@@ -119,7 +121,11 @@ export async function getLiveProject(uid) {
     query(collection(db, PROJECTS), where('ownerUid', '==', uid), where('isLive', '==', true), limit(1)),
   )
   const d = snap.docs[0]
-  return d ? { id: d.id, ...d.data() } : null
+  if (d) return { id: d.id, ...d.data() }
+  // ไม่มีงาน Live ตอนนี้ → ใช้งาน Live ล่าสุดของทีมนี้แทน แขกที่สแกนไว้จะยังดูรูปได้
+  const last = (await loadStudio(uid).catch(() => null))?.lastLiveId
+  const p = last ? await getProject(last) : null
+  return p && p.ownerUid === uid ? { ...p, liveEnded: true } : null
 }
 
 /** ลบดัชนีใบหน้าของโปรเจกต์ทั้งหมด */

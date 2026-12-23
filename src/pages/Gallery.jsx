@@ -264,6 +264,12 @@ export default function Gallery({ mode }) {
       <Toast message={toast} />
       <ThemePicker className="absolute right-4 top-4 z-30" />
 
+      {project?.liveEnded && (
+        <div className="bg-accent/15 px-4 py-2 text-center text-xs">
+          งานนี้จบการถ่ายทอดสดแล้ว ยังดูและดาวน์โหลดรูปได้ตามปกติ
+        </div>
+      )}
+
       {inLine && canDownload && !lineHidden && (
         <div className="flex items-center justify-center gap-3 bg-accent px-4 py-2.5 text-center text-xs text-accent-ink">
           <span>เปิดอยู่ในเบราว์เซอร์ของ LINE การดาวน์โหลดอาจไม่ทำงาน</span>

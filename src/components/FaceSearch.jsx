@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import BackClose from './BackClose'
 import { loadFaceIndex } from '../lib/db'
 import {
   bestScore, cacheGetAll, cachePut, descriptorFromFile, loadModels, scanPhoto,
@@ -110,6 +111,7 @@ export default function FaceSearch({ project, photos, onScores, onDone, onClose 
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={stage === 'working' ? undefined : onClose}>
+      <BackClose onClose={() => (stage === 'working' ? stop() : onClose())} />
       <div
         className="card fade-up max-h-[92vh] w-full max-w-md overflow-y-auto rounded-b-none p-6 sm:rounded-b-2xl"
         style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
@@ -121,8 +123,8 @@ export default function FaceSearch({ project, photos, onScores, onDone, onClose 
             <p className="mt-0.5 text-xs text-muted">AI ช่วยหาเฉพาะรูปที่มีใบหน้าของคุณ</p>
           </div>
           {stage !== 'working' && (
-            <button onClick={onClose} className="rounded-full p-1 text-muted hover:text-ink" aria-label="ปิด">
-              <Icon name="x" />
+            <button onClick={onClose} className="flex shrink-0 items-center gap-0.5 rounded-full px-1 py-1 text-sm text-muted hover:text-ink" aria-label="ย้อนกลับ">
+              <Icon name="left" size={18} /> ย้อนกลับ
             </button>
           )}
         </div>

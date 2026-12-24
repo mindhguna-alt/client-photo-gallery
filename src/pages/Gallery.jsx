@@ -6,6 +6,8 @@ import FaceSearch from '../components/FaceSearch'
 import Icon from '../components/Icon'
 import Lightbox from '../components/Lightbox'
 import Masonry from '../components/Masonry'
+import Thumb from '../components/Thumb'
+import Monitor from '../components/Monitor'
 import ThemePicker from '../components/ThemePicker'
 import Toast from '../components/Toast'
 import { CONFIG } from '../lib/config'
@@ -13,12 +15,14 @@ import { useAdmin } from '../lib/auth'
 import {
   getLiveProject, getProject, trackDownload, trackFaceSearch, trackView,
 } from '../lib/db'
-import { extractFolderId, loadGallery, thumbUrl } from '../lib/drive'
+import { extractFolderId, loadGallery } from '../lib/drive'
 import { canShareFiles, downloadOne, shareOne } from '../lib/download'
 import { useStudio, useStudioOwner } from '../lib/StudioContext'
-import { externalUrl, isLineBrowser } from '../lib/line'
+import { inAppName, isIOS } from '../lib/browser'
+import BackClose from '../components/BackClose'
+import OpenExternal from '../components/OpenExternal'
 import { hasLocalTheme, useTheme } from '../lib/ThemeContext'
-import { copyText, formatThaiDate, galleryStatus, isRecent } from '../lib/util'
+import { formatThaiDate, galleryStatus, isRecent } from '../lib/util'
 
 // ระดับความเข้มงวดในการจับคู่ใบหน้า (ยิ่งน้อยยิ่งเข้มงวด)
 const LEVELS = [
@@ -45,15 +49,16 @@ export default function Gallery({ mode }) {
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState(() => new Set())
   const [lightbox, setLightbox] = useState(-1)
+  const [monitor, setMonitor] = useState(false)
   const [toast, setToast] = useState('')
   const [sheet, setSheet] = useState(null) // null | { choice }
   const [faceOpen, setFaceOpen] = useState(false)
   const [face, setFace] = useState(null) // { scores: {photoId: distance} }
   const [level, setLevel] = useState('normal')
   const th = LEVELS.find((l) => l.id === level).th
-  const shareOk = useMemo(() => canShareFiles(), [])
-  const inLine = useMemo(() => isLineBrowser(), [])
-  const [lineHidden, setLineHidden] = useState(false)
+  const inApp = useMemo(() => inAppName(), [])
+  const [appHidden, setAppHidden] = useState(false)
+  const useShareSave = useMemo(() => isIOS() && canShareFiles(), []) // iPhone: บันทึกรูปเดียวผ่านหน้าต่างแชร์
 
   const flash = useCallback((m) => {
     setToast(m)
@@ -180,22 +185,9 @@ export default function Gallery({ mode }) {
     track(1)
   })
 
-  const copyNames = async () => {
-    const ok = await copyText(selectedPhotos.map((p) => p.name).join('\n'))
-    flash(ok ? `คัดลอกชื่อไฟล์ ${selectedPhotos.length} รูปแล้ว` : 'คัดลอกไม่สำเร็จ')
-  }
-
-  const downloadOptions = useMemo(() => {
-    const o = []
-    if (selectedPhotos.length) o.push({ id: 'selected', label: 'รูปที่เลือก', photos: selectedPhotos })
-    if (face && tab?.id !== 'me') o.push({ id: 'me', label: 'รูปของฉัน (จากการค้นหาใบหน้า)', photos: myPhotos })
-    if (tab && tab.id !== 'all') o.push({ id: 'tab', label: `หมวด “${tab.name}”`, photos: tab.photos })
-    if (tab?.id === 'me') o.push({ id: 'tab', label: 'รูปของฉัน (จากการค้นหาใบหน้า)', photos: tab.photos })
-    o.push({ id: 'all', label: 'รูปทั้งหมดของงาน', photos: allPhotos })
-    return o
-  }, [selectedPhotos, face, myPhotos, tab, allPhotos])
-
-  const openSheet = (choice) => setSheet({ choice: choice || (selectedPhotos.length ? 'selected' : tab?.id === 'all' ? 'all' : 'tab') })
+  // ปุ่มลอย: "ดาวน์โหลดทั้งหมด" = ทุกรูปในแท็บที่เปิดอยู่ (แท็บ “รูปของฉัน” = รูปของฉันทั้งหมด) / "เลือกรูป" = เลือกเองแล้วโหลดเฉพาะที่เลือก
+  const openAll = () => setSheet({ photos: photos, title: tab?.id === 'all' ? project.title : `${tab?.name} · ${project.title}` })
+  const openSelected = () => setSheet({ photos: selectedPhotos, title: 'รูปที่เลือก' })
 
   /* ---------- สถานะอื่นๆ ---------- */
   if (status === 'loading')
@@ -270,16 +262,12 @@ export default function Gallery({ mode }) {
         </div>
       )}
 
-      {inLine && canDownload && !lineHidden && (
-        <div className="flex items-center justify-center gap-3 bg-accent px-4 py-2.5 text-center text-xs text-accent-ink">
-          <span>เปิดอยู่ในเบราว์เซอร์ของ LINE การดาวน์โหลดอาจไม่ทำงาน</span>
-          <button
-            className="shrink-0 rounded-full bg-white/25 px-3 py-1 font-medium"
-            onClick={() => { window.location.href = externalUrl(window.location.href) }}
-          >
-            เปิดใน Safari/Chrome
-          </button>
-          <button className="shrink-0 opacity-70" onClick={() => setLineHidden(true)} aria-label="ปิด">✕</button>
+      {inApp && canDownload && !appHidden && (
+        <div className="bg-accent px-4 py-2.5 text-center text-xs text-accent-ink">
+          <div className="flex items-center justify-center gap-3">
+            <span>เปิดอยู่ในเบราว์เซอร์ของ {inApp} ดาวน์โหลดรูปอาจไม่ได้ เปิดใน Chrome แทนได้เลย</span>
+            <button className="shrink-0 opacity-70" onClick={() => setAppHidden(true)} aria-label="ปิด">✕</button>
+          </div>
         </div>
       )}
 
@@ -304,6 +292,9 @@ export default function Gallery({ mode }) {
           className="btn btn-ghost mt-6 !border-accent !px-5 !py-2.5 text-accent"
         >
           <Icon name="face" size={18} /> ค้นหารูปของฉันด้วย AI
+        </button>
+        <button onClick={() => setMonitor(true)} className="btn btn-ghost ml-2 mt-6 !px-5 !py-2.5">
+          <Icon name="radio" size={18} /> จอแสดงสด
         </button>
         {!canDownload && (
           <p className="mx-auto mt-4 max-w-sm text-xs text-muted">
@@ -341,7 +332,7 @@ export default function Gallery({ mode }) {
             className={`btn !px-3 !py-1.5 ${selecting ? 'btn-primary' : 'btn-ghost'}`}
           >
             <Icon name="select" size={16} />
-            <span className="hidden sm:inline">{selecting ? 'เสร็จสิ้น' : 'เลือกรูปภาพ'}</span>
+            <span className="hidden sm:inline">{selecting ? 'ย้อนกลับ' : 'เลือกรูปภาพ'}</span>
           </button>
         </div>
 
@@ -378,18 +369,29 @@ export default function Gallery({ mode }) {
             renderItem={(p, i) => {
               const on = selected.has(p.id)
               return (
-                <button
+                // ใช้ div + padding-top แทน aspect-ratio บนปุ่ม: Safari/iOS บางรุ่นไม่ยืดกรอบตามสัดส่วนบน <button>
+                // กรอบสูง 0 ทำให้รูป lazy ไม่เคยถูกโหลด (Android/Chrome ปกติ แต่ iPhone รูปไม่ขึ้น)
+                <div
                   key={p.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={p.name}
                   onClick={() => (selecting ? toggle(p.id) : setLightbox(i))}
-                  className={`group relative block w-full overflow-hidden rounded-lg bg-line transition ${on ? 'ring-4 ring-accent' : ''}`}
-                  style={{ aspectRatio: `${p.w} / ${p.h}` }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      selecting ? toggle(p.id) : setLightbox(i)
+                    }
+                  }}
+                  className={`group relative isolate block w-full cursor-pointer overflow-hidden rounded-lg bg-line transition ${on ? 'ring-4 ring-accent' : ''}`}
+                  style={{ paddingTop: `${Math.min(3, Math.max(0.3, p.h / p.w)) * 100}%` }}
                 >
-                  <img
-                    src={thumbUrl(p.id, 600)}
+                  <Thumb
+                    photo={p}
+                    w={600}
                     alt={p.name}
                     loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${on ? 'scale-95' : ''}`}
+                    className={`absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105 ${on ? 'scale-95' : ''}`}
                   />
                   {isRecent(p.createdTime) && (
                     <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium text-accent-ink">ใหม่</span>
@@ -399,7 +401,7 @@ export default function Gallery({ mode }) {
                       <Icon name="check" size={14} />
                     </span>
                   )}
-                </button>
+                </div>
               )
             }}
           />
@@ -407,34 +409,39 @@ export default function Gallery({ mode }) {
       </main>
 
       <Footer />
-      <ContactFab raised={selecting} />
+      <ContactFab raised={canDownload && allPhotos.length > 0} />
 
-      {/* ปุ่มลอยดาวน์โหลด */}
-      {canDownload && !selecting && allPhotos.length > 0 && (
-        <button
-          onClick={() => openSheet()}
-          className="btn btn-primary fixed left-1/2 z-40 -translate-x-1/2 !px-6 !py-3 text-base shadow-xl"
+      {/* ปุ่มลอย: เลือกรูป / ดาวน์โหลดทั้งหมด */}
+      {canDownload && !selecting && photos.length > 0 && (
+        <div
+          className="fixed inset-x-3 z-40 mx-auto flex max-w-md justify-center gap-2"
           style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
-          <Icon name="download" size={18} /> ดาวน์โหลด
-        </button>
+          <button onClick={() => setSelecting(true)} className="btn btn-ghost !px-5 !py-3 text-sm shadow-xl">
+            <Icon name="select" size={18} /> เลือกรูป
+          </button>
+          <button onClick={openAll} className="btn btn-primary !px-5 !py-3 text-sm shadow-xl">
+            <Icon name="download" size={18} /> ดาวน์โหลดทั้งหมด ({photos.length})
+          </button>
+        </div>
       )}
 
-      {/* Select toolbar */}
+      {/* โหมดเลือกรูป */}
       {selecting && (
         <div className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-xl" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
+          <BackClose onClose={exitSelect} />
           <div className="card fade-up flex flex-wrap items-center gap-2 p-2.5 shadow-xl">
-            <span className="px-2 text-sm font-medium">เลือกแล้ว {selected.size} รูป</span>
+            <button onClick={exitSelect} className="btn btn-ghost !px-3 !py-1.5 text-xs">
+              <Icon name="left" size={14} /> ย้อนกลับ
+            </button>
+            <span className="px-1 text-sm font-medium">เลือกแล้ว {selected.size}</span>
             <div className="ml-auto flex flex-wrap gap-2">
               <button onClick={toggleAllInTab} className="btn btn-ghost !px-3 !py-1.5 text-xs">
                 {allInTabSelected ? 'ยกเลิกทั้งหมด' : 'เลือกทั้งหมด'}
               </button>
-              <button onClick={copyNames} disabled={!selected.size} className="btn btn-ghost !px-3 !py-1.5 text-xs">
-                <Icon name="copy" size={14} /> คัดลอกชื่อไฟล์
-              </button>
               {canDownload && (
-                <button onClick={() => openSheet('selected')} disabled={!selected.size} className="btn btn-primary !px-3 !py-1.5 text-xs">
-                  <Icon name="download" size={14} /> ดาวน์โหลดรูปที่เลือก
+                <button onClick={openSelected} disabled={!selected.size} className="btn btn-primary !px-3 !py-1.5 text-xs">
+                  <Icon name="download" size={14} /> ดาวน์โหลด ({selected.size})
                 </button>
               )}
             </div>
@@ -445,16 +452,10 @@ export default function Gallery({ mode }) {
       {sheet && canDownload && (
         <DownloadSheet
           onTrack={track}
-          shareUrl={`${window.location.origin}/gallery/${project.id}`}
-          options={downloadOptions}
-          initialChoice={sheet.choice}
-          projectName={project.title}
+          photos={sheet.photos}
+          title={sheet.title}
           flash={flash}
           onClose={() => setSheet(null)}
-          onSelectMode={() => {
-            setSheet(null)
-            setSelecting(true)
-          }}
         />
       )}
 
@@ -476,14 +477,23 @@ export default function Gallery({ mode }) {
         />
       )}
 
+      {monitor && (
+        <Monitor
+          folderId={extractFolderId(project.driveLink)}
+          title={project.title}
+          initialPhotos={allPhotos}
+          onClose={() => setMonitor(false)}
+        />
+      )}
+
       {lightbox >= 0 && (
         <Lightbox
           photos={photos}
           index={lightbox}
           onChange={setLightbox}
           onClose={() => setLightbox(-1)}
-          onDownload={canDownload ? dlOne : undefined}
-          onShare={canDownload && shareOk ? shOne : undefined}
+          onDownload={canDownload && !useShareSave ? dlOne : undefined}
+          onShare={canDownload && useShareSave ? shOne : undefined}
         />
       )}
     </Shell>

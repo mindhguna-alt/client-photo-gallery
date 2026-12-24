@@ -1,13 +1,10 @@
-import JSZip from 'jszip'
 import { mediaUrl } from './drive'
 
-// ดาวน์โหลดทั้งหมดทำในแอป (fetch ไฟล์ต้นฉบับผ่าน Drive API) ไม่เด้งไปหน้า Google Drive
+// ดาวน์โหลดทำในแอป (fetch ไฟล์ต้นฉบับผ่าน Drive API) ไม่เด้งไปหน้า Google Drive และไม่มีการรวมเป็น ZIP
 
-const PART_MAX_BYTES = 150 * 1024 * 1024 // แบ่งไฟล์ ZIP ไม่ให้ใหญ่เกินไป (กันมือถือค้าง)
-const PART_MAX_FILES = 80
-const SHARE_BATCH = 15
+export const SHARE_BATCH = 10 // iPhone: บันทึกลงอัลบั้มผ่านหน้าต่างแชร์ ชุดละกี่รูป
 
-export function saveBlob(blob, name) {
+export function saveBlob(blob, name, revokeMs = 30000) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -15,7 +12,7 @@ export function saveBlob(blob, name) {
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
-  setTimeout(() => URL.revokeObjectURL(url), 30000)
+  setTimeout(() => URL.revokeObjectURL(url), revokeMs)
 }
 
 export const safeName = (s) => (s || 'photos').replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 60)
@@ -62,6 +59,8 @@ export async function shareOne(photo) {
   await navigator.share({ files: [file] })
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
 async function pool(items, limit, fn) {
   let i = 0
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -73,55 +72,44 @@ async function pool(items, limit, fn) {
   await Promise.all(workers)
 }
 
-export function splitParts(photos) {
-  const parts = []
-  let cur = []
-  let bytes = 0
-  for (const p of photos) {
-    const s = p.size || 6 * 1024 * 1024
-    if (cur.length && (bytes + s > PART_MAX_BYTES || cur.length >= PART_MAX_FILES)) {
-      parts.push(cur)
-      cur = []
-      bytes = 0
+export const chunk = (arr, n) => {
+  const out = []
+  for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n))
+  return out
+}
+
+/**
+ * Android / คอมพิวเตอร์: บันทึกทีละรูปลงเครื่องเลย (ไม่รวม ZIP)
+ * โหลดล่วงหน้าทีละ 3 รูป ไม่เก็บทั้งอัลบั้มไว้ในหน่วยความจำ
+ */
+export async function saveEach(photos, { onProgress, signal } = {}) {
+  const jobs = new Array(photos.length)
+  const start = (i) => {
+    if (i < photos.length && !jobs[i]) {
+      jobs[i] = fetchPhotoBlob(photos[i], signal)
+      jobs[i].catch(() => {})
     }
-    cur.push(p)
-    bytes += s
   }
-  if (cur.length) parts.push(cur)
-  return parts
-}
-
-/** รวมไฟล์ต้นฉบับเป็น ZIP (แบ่งเป็นหลายชุดถ้ารูปเยอะ) แล้วสั่งบันทึกลงเครื่อง */
-export async function downloadZip(photos, { name = 'photos', onProgress, signal } = {}) {
-  const parts = splitParts(photos)
-  let done = 0
-  for (let pi = 0; pi < parts.length; pi++) {
-    const zip = new JSZip()
-    const used = new Set()
-    await pool(parts[pi], 3, async (p) => {
-      const blob = await fetchPhotoBlob(p, signal)
-      let n = p.name
-      while (used.has(n)) n = `${Math.random().toString(36).slice(2, 6)}_${p.name}`
-      used.add(n)
-      zip.file(n, blob)
-      onProgress?.(++done, photos.length, pi + 1, parts.length)
-    })
-    const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' })
-    saveBlob(blob, parts.length > 1 ? `${safeName(name)}_${pi + 1}of${parts.length}.zip` : `${safeName(name)}.zip`)
-    if (pi < parts.length - 1) await new Promise((r) => setTimeout(r, 800))
+  const used = new Set()
+  for (let i = 0; i < photos.length; i++) {
+    for (let k = i; k < i + 3; k++) start(k)
+    const blob = await jobs[i]
+    jobs[i] = null
+    let n = photos[i].name
+    while (used.has(n)) n = `${Math.random().toString(36).slice(2, 6)}_${photos[i].name}`
+    used.add(n)
+    saveBlob(blob, n, 8000)
+    onProgress?.(i + 1, photos.length)
+    await sleep(350) // เว้นจังหวะ ไม่ให้ Chrome ตัดการดาวน์โหลดหลายไฟล์
   }
 }
 
-/** โหลดรูปเป็น File รอไว้ในหน่วยความจำ เพื่อให้กดปุ่ม "บันทึกลงอัลบั้ม" (Share) ทีละชุด */
-export async function prepareShareBatches(photos, { onProgress, signal } = {}) {
+/** iPhone/iPad: โหลดรูปชุดหนึ่งเป็น File รอไว้ เพื่อให้กดปุ่มแล้วเปิดหน้าต่างแชร์ → "บันทึกรูปภาพ" ลงอัลบั้ม */
+export async function prepareFiles(photos, { signal } = {}) {
   const files = new Array(photos.length)
-  let done = 0
   await pool(photos, 3, async (p, i) => {
     const blob = await fetchPhotoBlob(p, signal)
     files[i] = new File([blob], p.name, { type: blob.type || 'image/jpeg' })
-    onProgress?.(++done, photos.length)
   })
-  const batches = []
-  for (let i = 0; i < files.length; i += SHARE_BATCH) batches.push(files.slice(i, i + SHARE_BATCH))
-  return batches
+  return files
 }

@@ -38,6 +38,19 @@ async function listFiles(params) {
 
 export const thumbUrl = (id, w = 600) => `https://drive.google.com/thumbnail?id=${id}&sz=w${w}`
 export const largeUrl = (id) => `https://drive.google.com/thumbnail?id=${id}&sz=w2000`
+
+/**
+ * ลำดับที่ลองโหลดรูปแสดงผล (ใช้ใน <img> ที่ล้มแล้วลองตัวถัดไป):
+ * 1) thumbnailLink จาก Drive API (CDN ตรง ไม่ redirect ไม่ต้องใช้คุกกี้ เหมาะกับ Safari/iPhone)
+ * 2) drive.google.com/thumbnail  3) ไฟล์ต้นฉบับผ่าน API (หนักสุด ใช้เป็นทางสุดท้าย)
+ */
+export function thumbSources(photo, w = 600) {
+  const out = []
+  if (photo?.thumb) out.push(photo.thumb.replace(/=[swh]\d+[^/=]*$/, '') + `=s${w}`)
+  out.push(`https://drive.google.com/thumbnail?id=${photo.id}&sz=w${w}`)
+  out.push(`${API}/${photo.id}?alt=media&key=${CONFIG.GOOGLE_API_KEY}`)
+  return out
+}
 export const downloadUrl = (id) => `https://drive.google.com/uc?export=download&id=${id}`
 // ไฟล์ต้นฉบับความละเอียดเต็มผ่าน Drive API (รองรับ CORS สำหรับไฟล์ที่แชร์แบบ Anyone with the link)
 export const mediaUrl = (id) => `${API}/${id}?alt=media&key=${CONFIG.GOOGLE_API_KEY}`

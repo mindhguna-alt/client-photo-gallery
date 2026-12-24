@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { largeUrl, thumbUrl } from '../lib/drive'
+import { thumbSources } from '../lib/drive'
+import BackClose from './BackClose'
 import Icon from './Icon'
+import Thumb from './Thumb'
 
 export default function Lightbox({ photos, index, onClose, onChange, onDownload, onShare }) {
   const touch = useRef(null)
@@ -33,7 +35,7 @@ export default function Lightbox({ photos, index, onClose, onChange, onDownload,
   useEffect(() => {
     ;[index - 1, index + 1].forEach((i) => {
       const p = photos[(i + photos.length) % photos.length]
-      if (p) new Image().src = largeUrl(p.id)
+      if (p) new Image().src = thumbSources(p, 2000)[0]
     })
   }, [index, photos])
 
@@ -50,6 +52,7 @@ export default function Lightbox({ photos, index, onClose, onChange, onDownload,
         if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1)
       }}
     >
+      <BackClose onClose={onClose} />
       <div className="flex items-center justify-between px-4 py-3" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <span className="text-sm text-white/70">
           {index + 1} / {photos.length}
@@ -58,8 +61,8 @@ export default function Lightbox({ photos, index, onClose, onChange, onDownload,
           {onShare && (
             <button onClick={() => onShare(photo)} className="flex h-10 items-center gap-2 rounded-full bg-white/10 px-4 text-sm hover:bg-white/20">
               <Icon name="image" size={16} />
-              <span className="hidden sm:inline">ส่งต่อ / LINE / อัลบั้ม</span>
-              <span className="sm:hidden">ส่งต่อ</span>
+              <span className="hidden sm:inline">บันทึกลงอัลบั้ม</span>
+              <span className="sm:hidden">บันทึก</span>
             </button>
           )}
           {onDownload && (
@@ -75,15 +78,17 @@ export default function Lightbox({ photos, index, onClose, onChange, onDownload,
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-4" onClick={onClose}>
-        <img
-          src={thumbUrl(photo.id, 400)}
+        <Thumb
+          photo={photo}
+          w={400}
           alt=""
           className="absolute max-h-full max-w-full object-contain blur-sm"
           aria-hidden="true"
         />
-        <img
+        <Thumb
           key={photo.id}
-          src={largeUrl(photo.id)}
+          photo={photo}
+          w={2000}
           alt={photo.name}
           onLoad={() => setLoaded(true)}
           onClick={(e) => e.stopPropagation()}

@@ -34,3 +34,22 @@ export function defaultBrowserUrl(href = window.location.href) {
   u.searchParams.set('openExternalBrowser', '1')
   return u.toString()
 }
+
+/** กันหน้าจอดับระหว่างดาวน์โหลด (ถ้าเครื่องรองรับ) คืนฟังก์ชันสำหรับปล่อย */
+export async function keepAwake() {
+  let lock = null
+  let off = false
+  const req = async () => {
+    try {
+      lock = await navigator.wakeLock?.request('screen')
+    } catch {}
+  }
+  await req()
+  const onVis = () => document.visibilityState === 'visible' && !off && req()
+  document.addEventListener('visibilitychange', onVis)
+  return () => {
+    off = true
+    document.removeEventListener('visibilitychange', onVis)
+    lock?.release?.().catch(() => {})
+  }
+}

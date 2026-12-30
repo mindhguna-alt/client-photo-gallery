@@ -453,6 +453,7 @@ export default function Gallery({ mode }) {
         <DownloadSheet
           onTrack={track}
           photos={sheet.photos}
+          projectId={project.id}
           title={sheet.title}
           flash={flash}
           onClose={() => setSheet(null)}
